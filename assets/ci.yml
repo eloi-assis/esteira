@@ -1,0 +1,24 @@
+# .github/workflows/ci.yml — chama a mesma porta que a maquina local.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # o piso compara com a base
+      # TROCAR: preparar a pilha do projeto (setup-node, flutter-action, setup-python...) com cache
+      - name: verificar
+        env:
+          PISO_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: ./verificar

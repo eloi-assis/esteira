@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Porta unica de qualidade do projeto. A maquina local e o CI chamam so isto.
+# Troque cada comando pelo real do projeto e apague as linhas que nao se aplicam.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+passo() { printf '\n== %s\n' "$1"; shift; "$@"; }
+
+passo "formato" echo "TROCAR: ex. dart format --set-exit-if-changed . | npx prettier --check ."
+passo "lint"    echo "TROCAR: ex. flutter analyze | npx eslint . | ruff check ."
+passo "tipos"   echo "TROCAR: ex. npx tsc --noEmit | mypy ."
+passo "testes"  echo "TROCAR: ex. flutter test | npx vitest run | pytest -q"
+passo "piso"    python3 scripts/piso.py ${PISO_ARGS:-}
+
+printf '\nverificar: tudo certo\n'

@@ -1,0 +1,40 @@
+# Piso: o que a máquina faz cumprir
+
+Instrução em texto é conselho; o modelo cumpre quase sempre, e "quase" não serve para o que não pode falhar. Tudo o que der para checar por máquina sai do texto e entra aqui.
+
+## Montar num projeto
+
+1. **Descubra** a pilha e os comandos reais (manifestos, scripts existentes, CI existente). Respeite o que já há; não troque ferramenta sem pedido.
+2. **`./verificar`** na raiz: um script que roda, nesta ordem e parando no primeiro erro, formatação (modo checagem), lint, tipos, testes e `python3 scripts/piso.py`. Modelo em `assets/verificar`. Tem de rodar igual na máquina e no CI, sem segredo e sem rede sempre que possível.
+3. **Copie** `scripts/piso.py` desta skill para `scripts/piso.py` do projeto. O projeto não pode depender de a skill estar instalada.
+4. **CI**: um fluxo que, em todo pull request e em todo push na principal, chama `./verificar` e nada mais. Modelo em `assets/ci.yml`. Proteja a branch principal para exigir esse fluxo verde (isto muda configuração do repositório: peça o sim do dono).
+5. **`PISO.md`** na raiz, a partir de `assets/PISO.md`: uma tabela de regra, o que faz cumprir, número de hoje.
+6. **Prove que o portão fecha.** Para cada linha do `PISO.md`, introduza uma violação de propósito, veja o `./verificar` falhar, desfaça, veja passar. Portão que nunca foi visto fechando conta como inexistente. Cole as duas saídas na resposta.
+7. Bloco `## Esteira` no `CLAUDE.md` do projeto: como rodar o `./verificar`, onde ficam `PISO.md` e `docs/combinados/`. Três linhas, só ponteiros.
+
+Projeto herdado com muita violação: não tente zerar. Grave o número de hoje no `PISO.md` como teto e faça o `./verificar` falhar só se piorar (catraca). Apertar é silencioso; afrouxar é barulhento.
+
+## As cinco saídas fáceis
+
+O `piso.py` olha só as linhas que a mudança acrescenta e os arquivos que ela apaga:
+
+| Achado | Exemplos |
+|---|---|
+| teste-pulado, teste-apagado | `.skip`, `.only`, `skip: true`, `@pytest.mark.skip`, arquivo de teste removido |
+| supressao | `@ts-ignore`, `eslint-disable`, `// ignore:`, `# noqa`, `# type: ignore` |
+| portao-desligado | `continue-on-error: true`, `\|\| true`, `--no-verify`, `--passWithNoTests` |
+| limiar-baixado | número de cobertura ou limite menor que o anterior |
+| erro-engolido | `catch {}` vazio, `except: pass` |
+
+Exceção legítima existe (biblioteca sem tipos, teste de plataforma indisponível). Marque na linha `piso-ok(AAAA-MM-DD): motivo`; a data é o vencimento, no máximo 90 dias. Vencida, o guarda volta a acusar. `python3 scripts/piso.py vencidas` lista as que passaram do prazo.
+
+O guarda é uma rede de padrões de texto: pega o descuido e a pressa, não pega quem quer burlar (dá para enfraquecer um teste trocando a asserção). Por isso a revisão independente continua existindo para mudança sensível.
+
+## Entrega e deploy
+
+- Produção só é publicada pelo CI, a partir da principal verde. Nunca da máquina, nunca de branch.
+- Antes do primeiro deploy do projeto, escreva no `PISO.md` como desfazer (comando ou passo exato) e execute uma vez em ambiente de teste. Caminho de volta nunca exercitado não conta.
+- Mudança de esquema em duas etapas: primeiro acrescenta (compatível com o código atual), publica, migra os dados, só então remove num deploy posterior. Migração destrutiva pede o sim do dono e backup conferido.
+- Depois do deploy, uma checagem de fumaça na superfície real (a rota principal responde, a tela abre) e a taxa de erro por alguns minutos. Erro acima do dobro do normal: desfaça primeiro, investigue depois.
+- Falha intermitente no CI ganha uma nova execução, uma só. Repetiu, é bug: conserte ou isole com `piso-ok` e data.
+- Entrada controlada pelo usuário em fluxo do GitHub Actions passa por variável de ambiente, nunca interpolada direto no `run:`.

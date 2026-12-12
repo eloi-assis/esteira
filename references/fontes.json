@@ -1,0 +1,44 @@
+{
+  "fontes": [
+    {
+      "id": "pocock",
+      "repo": "mattpocock/skills",
+      "commit": "8497ce434abe59d36dc159ef47d46b4f84912c4f",
+      "revisado_em": "2026-12-12",
+      "caminhos": ["skills/engineering", "skills/productivity", "SCOPE.md"],
+      "interesse": "entrevista em rodadas, pontos de teste, diagnostico de bug, retro, escrita enxuta de skill"
+    },
+    {
+      "id": "pstack",
+      "repo": "cursor/plugins",
+      "commit": "c6a1d764ee9eb0308ee099e17c04e566c76128b9",
+      "revisado_em": "2026-12-12",
+      "caminhos": ["pstack/skills/poteto-mode", "pstack/skills/tdd", "pstack/skills/correct", "pstack/skills/no-prose", "pstack/skills/blast-radius", "pstack/skills/principle-test-behavior-not-implementation", "pstack/skills/principle-prove-it-works", "pstack/skills/principle-fix-root-causes", "pstack/skills/principle-attack-the-premise"],
+      "interesse": "roteiros de bug, refatoracao e entrega; prova na superficie real; teste por duas edicoes imaginadas"
+    },
+    {
+      "id": "addy",
+      "repo": "addyosmani/agent-skills",
+      "commit": "57d90c8b288b6d87787e6451f24af6e095ef4488",
+      "revisado_em": "2026-12-12",
+      "caminhos": ["skills/constraint-driven-development", "skills/spec-driven-development", "skills/interview-me", "skills/doubt-driven-development", "skills/shipping-and-launch", "skills/ci-cd-and-automation", "evals/skill-impact.md"],
+      "interesse": "piso e as cinco saidas faceis, paradas com sim explicito, revisao so com artefato e contrato, limites de rollout"
+    },
+    {
+      "id": "superpowers",
+      "repo": "obra/superpowers",
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "revisado_em": "2026-12-12",
+      "caminhos": ["skills/verification-before-completion", "skills/systematic-debugging", "skills/brainstorming", "RELEASE-NOTES.md"],
+      "interesse": "caminho curto para mudanca pequena, evidencia antes de afirmar, numeros de teste de comportamento nas notas de versao"
+    },
+    {
+      "id": "gstack",
+      "repo": "garrytan/gstack",
+      "commit": "dcd1627d952db2312b8102c971fa62ad8815a705",
+      "revisado_em": "2026-12-12",
+      "caminhos": ["docs/cut-skills.md", "docs/context-bill.md", "office-hours", "qa/SKILL.md", "land-and-deploy/SKILL.md"],
+      "interesse": "lista de skills cortadas por nao bater o pedido simples (melhor evidencia publica), desafio de produto, deploy com volta"
+    }
+  ]
+}
