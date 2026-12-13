@@ -31,7 +31,11 @@ OK = re.compile(r"piso-ok\(([^)]*)\)(:\s*\S)?")
 SO_COMENTARIO = re.compile(r"\s*(#|//|--\s|<!--|/\*|\*\s|\*$)")
 
 IGNORAR = re.compile(r"(\.md|\.mdx|\.lock|-lock\.json|\.snap|\.svg)$|(^|/)piso\.py$|(^|/)(node_modules|vendor|dist|build)/")
-EH_TESTE = re.compile(r"(^|/)(tests?|__tests__|specs?|integration_test)/|[._-](test|spec)\.[a-z]+$|(^|/)test_[^/]+\.py$|_test\.go$")
+EH_TESTE = re.compile(r"(^|/)(tests?|__tests__|specs?|integration_test)/|[._-](test|spec|cy)\.[a-z]+$|(^|/)test_[^/]+\.py$|_test\.go$")
+# nome que o executor de testes coleta (pasta de testes sozinha nao basta)
+NOME_TESTE = re.compile(r"[._-](test|spec|cy)\.[a-z]+$|(^|/)test_[^/]+\.py$|_test\.(go|py)$|(Tests?|IT|Spec)\.(java|kt|scala|cs|swift|groovy)$")
+# executores que usam xit/fit/xdescribe (Jasmine, Jest, Mocha, RSpec)
+EH_TESTE_XIT = re.compile(r"\.([cm]?[jt]sx?|rb|coffee)$")
 EH_PORTAO = re.compile(
     r"(^|/)\.github/|(^|/)\.gitlab-ci|(^|/)\.circleci/|(^|/)\.husky/|(^|/)verificar[^/]*$|(^|/)Makefile$|(^|/)justfile$"
     r"|(^|/)package\.json$|(^|/)lefthook|(^|/)\.pre-commit|(^|/)Jenkinsfile$|(^|/)azure-pipelines|(^|/)bitbucket-pipelines"
@@ -44,26 +48,32 @@ EH_CONFIG = re.compile(
 # (nome, so vale nestes arquivos, padrao)
 REGRAS = [
     ("teste-pulado", None, re.compile(
-        r"\b(it|test|describe|context|suite|group|testWidgets)\.(skip|only|todo)\s*\("
-        r"|@pytest\.mark\.(skip|skipif|xfail)\b|@unittest\.skip|\bpytest\.skip\(|@Skip\(|#\[ignore\]|@Disabled\b|@Ignore\b")),
-    ("teste-pulado", EH_TESTE, re.compile(
-        r"(?<![.\w])(?<!def )(xit|xdescribe|xtest|xcontext|fit|fdescribe)\s*\(|\bskip:\s*(true|['\"])|\bt\.Skip(f|Now)?\(")),
+        r"(?<![.\w$])(it|test|describe|context|suite|group|testWidgets)\.(skip|only|todo|fixme|skipIf|failing)\b"
+        r"|\bpytest\.mark\.(skip|skipif|xfail)\b|@unittest\.(skip|expectedFailure)|\bpytest\.(skip|xfail)\(|\bself\.skipTest\("
+        r"|@Skip\(|#\[ignore\b|@Disabled\b|@Ignore\b|\[(Fact|Theory)\([^)]*\bSkip\s*=|[\[,]\s*Ignore\s*[(\]]"
+        r"|\bXCTSkip\(|markTest(Skipped|Incomplete)\(|@tag\s+:skip\b")),
+    ("teste-pulado", EH_TESTE, re.compile(r"\bskip:\s*(true|['\"])|\bt\.Skip(f|Now)?\(|\bthis\.skip\(\)")),
+    ("teste-pulado", EH_TESTE_XIT, re.compile(r"(?<![.\w$])(?<!def )(xit|xdescribe|xtest|xcontext|xspecify|fit|fdescribe|fcontext)(\s*\(|\s+['\"])")),
     ("teste-comentado", EH_TESTE, re.compile(
-        r"^\s*(#|//)\s*((async\s+)?def\s+test_\w*|(it|test|describe|testWidgets)\s*\()")),
+        r"^\s*(#|//|/\*+|\*)\s*((async\s+)?def\s+test_\w*|(it|test|describe|testWidgets)\s*\(\s*['\"`]"
+        r"|func\s+Test\w*\s*\(|@Test\b|#\[(tokio::)?test\]|fn\s+test_\w*)")),
     ("supressao", None, re.compile(
-        r"@ts-ignore|@ts-expect-error|@ts-nocheck|eslint-disable|biome-ignore|#\s*noqa|#\s*type:\s*ignore"
-        r"|pylint:\s*disable|//\s*ignore(_for_file)?:|//\s*nolint|#!?\[allow\(|@SuppressWarnings"
-        r"|istanbul ignore|c8 ignore|pragma:\s*no cover|coverage:ignore|nosemgrep|NOSONAR")),
+        r"@ts-ignore|@ts-expect-error|@ts-nocheck|eslint-disable|biome-ignore|deno-lint-ignore|#.*\bnoqa\b|#\s*type:\s*ignore"
+        r"|pyright:\s*ignore|mypy:\s*ignore-errors|pylint:\s*disable|//\s*ignore(_for_file)?:|//\s*nolint|//\s*lint:ignore"
+        r"|#!?\[(allow|expect)\(|@SuppressWarnings|@Suppress\(|shellcheck\s+disable|rubocop:\s*disable|phpcs:\s*(ignore|disable)"
+        r"|@phpstan-ignore|stylelint-disable|swiftlint:\s*disable|\bnosec\b|istanbul ignore|c8 ignore|v8 ignore"
+        r"|pragma:\s*no cover|coverage:ignore|nosemgrep|NOSONAR")),
     ("portao-desligado", EH_PORTAO, re.compile(
         r"continue-on-error:\s*true|allow_failure:\s*true|\|\|\s*(true|:|exit 0)\s*($|[;#\"')])|\|\|\s*echo\b"
         r"|--no-verify|\bif:\s*(false\b|\$\{\{\s*false\s*\}\})|HUSKY=0|--passWithNoTests|--no-fatal-(infos|warnings)"
         r"|--exit-zero\b|set \+e\b|^\s*#\s*-\s*(run|uses|name):")),
     ("erro-engolido", None, re.compile(
-        r"catch\s*(\([^)]*\))?\s*\{\s*\}|except[^:]*:\s*pass\b|on\s+\w+\s+catch\s*\([^)]*\)\s*\{\s*\}"
+        r"catch\s*(\([^)]*\))?\s*\{\s*(/\*.*?\*/\s*)?\}|except[^:]*:\s*(pass\b|\.\.\.\s*($|#))"
         r"|\.catch\(\s*\(?\s*\w*\s*\)?\s*=>\s*(\{\s*\}|undefined|null)\s*\)|\.catch\(\s*(function\s*\(\s*\w*\s*\)\s*\{\s*\}|noop)\s*\)")),
 ]
 LIMIAR = re.compile(
-    r"\b(threshold|fail[_-]?under|min[_-]?coverage|branches|functions|lines|statements|coverage)\b[\"']?(?:\s*[:=]\s*|\s+)[\"']?(\d+(?:\.\d+)?)",
+    r"(\bthreshold|\bfail[_-]?under|\bmin[_-]?coverage|\bcoverage|(?<![-\w])branches|(?<![-\w])functions"
+    r"|(?<![-\w])lines|(?<![-\w])statements)\b[\"']?(?:\s*[:=]\s*|\s+)[\"']?(\d+(?:\.\d+)?)",
     re.I)
 
 
@@ -115,37 +125,66 @@ SUFIXO = {"vencida": " (excecao VENCIDA)", "sem-data": " (piso-ok sem data nao v
           "data invalida": " (piso-ok com data invalida)", "sem motivo": " (piso-ok sem ': motivo' nao vale)",
           "prazo acima de 90 dias": " (piso-ok com prazo acima de 90 dias)"}
 
+# abre um catch que termina a linha; o corpo vazio (so comentario) e fechado depois
+ABRE_CATCH = re.compile(r"\bcatch\s*(\([^)]*\))?\s*\{\s*(//.*|/\*.*\*/\s*)?$")
+CORPO_PASS = re.compile(r"\s*(pass|\.\.\.)\s*(#.*)?$")
+EXCEPT = re.compile(r"\s*except\b.*:\s*(#.*)?$")
+
+
+def vazia_ou_comentario(texto):
+    return not texto.strip() or bool(SO_COMENTARIO.match(texto))
+
+
 DIFF = ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "-M"]
 
 
 def caminho_mais(l):
     """Caminho do cabecalho '+++ b/...' (com ou sem aspas); None para /dev/null."""
-    resto = l[4:]
+    resto = l[4:].rstrip("\t")  # o git poe TAB no fim quando o nome tem espaco
     if resto.startswith('"') and resto.endswith('"'):
         resto = resto[1:-1].encode("utf-8").decode("unicode_escape").encode("latin-1").decode("utf-8", "replace")
     return resto[2:] if resto.startswith("b/") else None
 
 
+def continua_teste(velho, novo):
+    """Renomeacao que mantem o arquivo na suite: mesma extensao, ainda em lugar e com nome de teste."""
+    if os.path.splitext(velho)[1] != os.path.splitext(novo)[1] or not EH_TESTE.search(novo):
+        return False
+    return not NOME_TESTE.search(velho) or bool(NOME_TESTE.search(novo))
+
+
 def analisar(args, env=None):
     achados, apagados, permissoes = [], [], []
-    for linha in git(*DIFF, "--name-status", "--diff-filter=D", *args, env=env).splitlines():
-        caminho = linha.split("\t")[-1]
-        if EH_TESTE.search(caminho) and not IGNORAR.search(caminho):
-            apagados.append(caminho)
+    renomes = {}
+    campos = git(*DIFF, "--name-status", "-z", "--diff-filter=R", *args, env=env).split("\0")
+    i = 0
+    while i + 2 < len(campos):
+        renomes[campos[i + 1]] = campos[i + 2]
+        i += 3
+    sem_m = [x for x in DIFF if x != "-M"]
+    campos = git(*sem_m, "--no-renames", "--name-status", "-z", "--diff-filter=D", *args, env=env).split("\0")
+    for caminho in campos[1::2]:
+        if not EH_TESTE.search(caminho) or IGNORAR.search(caminho):
+            continue
+        novo = renomes.get(caminho)
+        if novo and continua_teste(caminho, novo):
+            continue
+        apagados.append(caminho)
 
     arquivo, n, anterior = None, 0, ""
     removidos, adicionados = {}, {}
+    bloco = None   # catch ou except aberto (ver engolido)
     for l in git(*DIFF, "--unified=1", "--diff-filter=AMR", *args, env=env).splitlines():
         if l.startswith("+++ "):
             arquivo = caminho_mais(l)
-            anterior = ""
+            anterior, bloco = "", None
             continue
-        if l.startswith("--- ") or arquivo is None:
+        if l.startswith("--- ") or arquivo is None or l.startswith("\\"):
             continue
         if l.startswith("@@"):
             m = re.search(r"\+(\d+)", l)
             n = int(m.group(1)) - 1 if m else 0
-            anterior = ""
+            anterior, bloco = "", None
             continue
         texto = l[1:]
         if l.startswith("+") and excecao(texto) is True:
@@ -159,20 +198,23 @@ def analisar(args, env=None):
                     removidos.setdefault((arquivo, chave.lower()), []).append(float(num))
             continue
         n += 1
+        bloco, achado = engolido(bloco, anterior, l, n, texto)
+        if achado:
+            achados.append((arquivo,) + achado)
         if l.startswith(" "):
             anterior = texto
             continue
         if not l.startswith("+"):
             continue
+        ex = excecao(texto) or (excecao(anterior) if SO_COMENTARIO.match(anterior) else None)
         if config:
             for chave, num in LIMIAR.findall(texto):
-                adicionados.setdefault((arquivo, chave.lower()), []).append((float(num), n, texto))
-        ex = excecao(texto) or (excecao(anterior) if SO_COMENTARIO.match(anterior) else None)
+                adicionados.setdefault((arquivo, chave.lower()), []).append((float(num), n, texto, ex))
         vistos = set()
         for nome, onde, padrao in REGRAS:
             if nome in vistos or (onde is not None and not onde.search(arquivo)):
                 continue
-            if padrao.search(texto) or (nome == "erro-engolido" and texto.strip() == "pass" and re.match(r"\s*except\b", anterior)):
+            if padrao.search(texto):
                 vistos.add(nome)
                 if ex is True:
                     continue
@@ -183,14 +225,43 @@ def analisar(args, env=None):
         velhos = removidos.get(chave)
         if not velhos:
             continue
-        for num, n, texto in novos:
-            if num < max(velhos) and excecao(texto) is not True:
-                achados.append((chave[0], n, "limiar-baixado", f"{chave[1]}: {max(velhos):g} -> {num:g}"))
+        for num, n, texto, ex in novos:
+            if num < max(velhos) and ex is not True:
+                achados.append((chave[0], n, "limiar-baixado" + SUFIXO.get(ex, ""), f"{chave[1]}: {max(velhos):g} -> {num:g}"))
 
     for caminho in apagados:
         if not any(caminho in p or os.path.basename(caminho) in p for p in permissoes):
             achados.insert(0, (caminho, 0, "teste-apagado", "arquivo de teste removido"))
     return achados
+
+
+def engolido(bloco, anterior, l, n, texto):
+    """Erro engolido em varias linhas: 'catch (e) {' ... '}' ou 'except X:' ... 'pass', so comentario no meio.
+    Devolve (bloco ainda aberto, achado ou None). A excecao piso-ok vale em qualquer linha do bloco
+    ou na linha so de comentario logo acima dele."""
+    mais = l.startswith("+")
+    if bloco is not None:
+        tipo, linha, cabeca, textos, tem_mais = bloco
+        textos.append(texto)
+        tem_mais = tem_mais or mais
+        fecha = texto.strip().startswith("}") if tipo == "catch" else bool(CORPO_PASS.match(texto))
+        if fecha:
+            if not tem_mais:
+                return None, None
+            estados = [excecao(t) for t in textos]
+            if True in estados:
+                return None, None
+            ruim = next((e for e in estados if e), None)
+            onde, trecho = (linha, cabeca) if tipo == "catch" else (n, texto)
+            return None, (onde, "erro-engolido" + SUFIXO.get(ruim, ""), trecho.strip()[:110])
+        if vazia_ou_comentario(texto):
+            return (tipo, linha, cabeca, textos, tem_mais), None
+    acima = [anterior] if SO_COMENTARIO.match(anterior) else []
+    if ABRE_CATCH.search(texto):
+        return ("catch", n, texto, acima + [texto], mais), None
+    if EXCEPT.match(texto):
+        return ("except", n, texto, acima + [texto], mais), None
+    return None, None
 
 
 def com_novos():
@@ -206,8 +277,12 @@ def com_novos():
 
 
 def vencidas():
+    topo = git("rev-parse", "--show-toplevel").strip()
     r = subprocess.run(["git", "-c", "core.quotePath=false", "grep", "-nI", "--untracked", "piso-ok", "--", ".",
-                        ":!*.md", ":!*piso.py"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+                        ":!*.md", ":!*piso.py"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       cwd=topo)
+    if r.returncode not in (0, 1):
+        raise Erro(f"git grep falhou: {r.stderr.strip()}")
     ruins = []
     for l in r.stdout.splitlines():
         estado = excecao(l)
@@ -253,6 +328,8 @@ def principal(a):
     env, pasta = (com_novos() if novos else (None, None))
     try:
         ponta = tip or "HEAD"
+        if tip and not existe(tip):
+            raise Erro(f"--tip {tip}: essa referencia nao existe")
         if staged:
             args = ["--cached"]
         elif not existe(ponta):
@@ -262,7 +339,10 @@ def principal(a):
             args = [ARVORE_VAZIA]
         else:
             ref = base or base_padrao()
-            mb = git("merge-base", ref, ponta).strip()
+            if not existe(ref):
+                raise Erro(f"a base {ref} nao existe")
+            # sem ancestral comum (branch orfa): tudo o que a ponta tem conta como novo
+            mb = git("merge-base", ref, ponta, ok=(0, 1)).strip() or ARVORE_VAZIA
             args = [mb, ponta] if commits else [mb]
         achados = analisar(args, env)
     finally:
