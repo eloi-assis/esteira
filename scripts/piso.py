@@ -31,7 +31,8 @@ OK = re.compile(r"piso-ok\(([^)]*)\)(:\s*\S)?")
 SO_COMENTARIO = re.compile(r"\s*(#|//|--\s|<!--|/\*|\*\s|\*$)")
 
 IGNORAR = re.compile(r"(\.md|\.mdx|\.lock|-lock\.json|\.snap|\.svg|\.map|\.min\.(js|css))$|(^|/)piso\.py$|(^|/)(node_modules|vendor|dist|build)/")
-EH_TESTE = re.compile(r"(^|/)(tests?|__tests__|specs?|integration_test)/|[._-](test|spec|cy)\.[a-z]+$|(^|/)test_[^/]+\.py$|_test\.go$")
+EH_TESTE = re.compile(r"(^|/)(tests?|__tests__|specs?|integration_test|cypress)/|(^|/)[^/]+\.Tests?/|[._-](test|spec|cy)\.[a-z]+$"
+                      r"|(^|/)test_[^/]+\.py$|_test\.go$|(Tests?|IT|Spec)\.(java|kt|scala|cs|swift|groovy)$|[a-z]Spec\.[cm]?[jt]sx?$")
 # nome que o executor de testes coleta (pasta de testes sozinha nao basta)
 CODIGO = r"([cm]?[jt]sx?|[cm]?ts|py|go|rb|java|kts?|scala|cs|swift|groovy|php|rs|dart|exs?|c|cc|cpp|hpp|h|m|mm|lua|vue|svelte|coffee|fs)"
 NOME_TESTE = re.compile(r"[._-](test|spec|cy)\." + CODIGO + r"$|(^|/)test_[^/]+\.py$|_test\.(go|py|rb|exs?)$"
@@ -63,8 +64,10 @@ REGRAS = [
         r"|\bpytest\.mark\.(skip|skipif|xfail)\b|@unittest\.(skip|expectedFailure)|\bpytest\.(skip|xfail)\(|\bself\.skipTest\("
         r"|@Skip\(|#\[ignore\b|@Disabled\b|@Ignore\b|\[(Fact|Theory)\([^)]*\bSkip\s*="
         r"|\bXCTSkip\(|markTest(Skipped|Incomplete)\(|@tag\s+:skip\b")),
-    ("teste-pulado", EH_TESTE, re.compile(r"\bskip:\s*(true|['\"])|\bt\.Skip(f|Now)?\(|\bthis\.skip\(\)|[\[,]\s*Ignore\s*[(\]]")),
-    ("teste-pulado", EH_CONFIG, re.compile(r"--deselect\b|\s-k\s+['\"]?not\s")),
+    ("teste-pulado", EH_TESTE, re.compile(
+        r"\bskip:\s*(true|['\"])|\bt\.Skip(f|Now)?\(|\bthis\.skip\(\)|[\[,]\s*Ignore\s*[(\]]"
+        r"|(?<![.\w$])(it|test|describe|context|suite|group|testWidgets)\.(skip|only|todo|fixme|skipIf|failing)\b")),
+    ("teste-pulado", EH_CONFIG, re.compile(r"--deselect\b|(^|[\s\"'\[,])-k(\s+|[\"']\s*,\s*[\"']|=)['\"]?not\s")),
     ("teste-pulado", EH_TESTE_XIT, re.compile(r"(?<![.\w$])(?<!def )(xit|xdescribe|xtest|xcontext|xspecify|fit|fdescribe|fcontext)(\s*\(|\s+['\"])")),
     ("teste-comentado", EH_TESTE, re.compile(
         r"^\s*(#|//|/\*+|\*)\s*((async\s+)?def\s+test_\w*|(it|test|describe|testWidgets)\s*\(\s*['\"`]"
@@ -107,7 +110,7 @@ def existe(ref):
 
 def base_padrao(ponta="HEAD", commits=False):
     """A branch principal; no CI de pull request, a base dele. Para --commits/--tip sem principal conhecida,
-    o upstream da ponta (o que ainda nao foi enviado), ou None: tudo o que a ponta tem e novo."""
+    o upstream da ponta (o que ainda nao foi enviado), ou None (quem chama procura o que ja esta num remoto)."""
     if os.environ.get("PISO_BASE"):
         return os.environ["PISO_BASE"]
     candidatos = ["origin/" + os.environ["GITHUB_BASE_REF"]] if os.environ.get("GITHUB_BASE_REF") else []
@@ -115,7 +118,8 @@ def base_padrao(ponta="HEAD", commits=False):
         if existe(ref):
             return ref
     if commits:
-        return f"{ponta}@{{upstream}}" if existe(f"{ponta}@{{upstream}}") else None
+        nome = ponta[len("refs/heads/"):] if ponta.startswith("refs/heads/") else ponta
+        return f"{nome}@{{upstream}}" if existe(f"{nome}@{{upstream}}") else None
     raise Erro("nao achei a base (origin/HEAD, main, master ou trunk). Rode 'git remote set-head origin -a' "
                "ou defina PISO_BASE")
 
@@ -360,8 +364,12 @@ def principal(a):
             ref = base or base_padrao(ponta, commits)
             if ref is not None and not existe(ref):
                 raise Erro(f"a base {ref} nao existe")
-            # sem base ou sem ancestral comum (branch orfa): tudo o que a ponta tem conta como novo
-            mb = (git("merge-base", ref, ponta, ok=(0, 1)).strip() if ref else "") or ARVORE_VAZIA
+            if ref:
+                mb = git("merge-base", ref, ponta, ok=(0, 1)).strip()
+            else:  # sem principal nem upstream: o ancestral mais novo que ja esta em algum remoto
+                remotos = git("for-each-ref", "--format=%(objectname)", "refs/remotes").split()
+                mb = git("merge-base", ponta, *remotos, ok=(0, 1)).strip() if remotos else ""
+            mb = mb or ARVORE_VAZIA  # branch orfa ou repositorio sem remoto: tudo o que a ponta tem e novo
             args = [mb, ponta] if commits else [mb]
         achados = analisar(args, env)
     finally:
