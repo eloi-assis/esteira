@@ -1,9 +1,19 @@
 {
   "name": "esteira",
   "description": "Processo para produto, código e manutenção de projetos de software: caminho por tamanho da mudança, piso que não baixa em silêncio, prova em vez de relato e revisão independente.",
-  "author": { "name": "eloi-assis" },
+  "author": {
+    "name": "eloi-assis"
+  },
   "repository": "https://github.com/eloi-assis/esteira",
   "license": "MIT",
-  "keywords": ["processo", "testes", "ci", "revisao"],
-  "skills": ["./"]
+  "keywords": [
+    "processo",
+    "testes",
+    "ci",
+    "revisao"
+  ],
+  "skills": [
+    "./"
+  ],
+  "types": "./types/index.d.ts"
 }

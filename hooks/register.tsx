@@ -1,4 +1,7 @@
-import type { EngineInterface, Register, Timer } from 'claude-code'
+import { atom, read, update } from 'claude-code'
+import type { Color, EngineInterface, Register, Timer } from 'claude-code'
+
+import type { Parte, Tom } from '../types'
 
 // Comando que pode fazer git commit/push (timeout, env, if, alias de opcao...). Pegar a mais e inofensivo:
 // o wrapper repassa direto tudo o que nao e commit/push. So vale no modo de reserva (PATH recusado).
@@ -13,6 +16,10 @@ const CAMINHO = /esteira[\s\S]*\/references\/(produto|construir|piso|manter|font
 
 const DIA = 24 * 60 * 60 * 1000
 const ESPERA = 10000
+
+// A faixa acima da caixa de mensagem: desenhada em toda tela ligada a sessao (terminal, desktop,
+// VS Code e o app do celular), ao contrario da linha de status, que o celular nao garante mostrar.
+const faixa = atom({ plugin: 'esteira', key: 'faixa' } as const, null)
 
 type Verificacao = { ok: boolean; at: number }
 type Estado = { top: string; piso: string; datas: string[] }
@@ -55,11 +62,11 @@ function idade(ms: number): string {
   return `há ${Math.floor(h / 24)} d`
 }
 
-function textoPiso(piso: string): string {
-  if (piso === 'limpo') return 'piso limpo'
-  if (piso === 'erro') return 'piso não rodou'
-  if (piso === 'ausente') return 'sem piso.py'
-  return `piso: ${piso} achado${piso === '1' ? '' : 's'}`
+function partePiso(piso: string): Parte {
+  if (piso === 'limpo') return { texto: 'piso limpo', tom: 'bom' }
+  if (piso === 'erro') return { texto: 'piso não rodou', tom: 'alerta' }
+  if (piso === 'ausente') return { texto: 'sem piso.py', tom: 'alerta' }
+  return { texto: `piso: ${piso} achado${piso === '1' ? '' : 's'}`, tom: 'ruim' }
 }
 
 // Dia local, como o piso.py conta.
@@ -68,36 +75,43 @@ function diaLocal(ms: number): number {
   return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DIA
 }
 
-function textoExcecoes(datas: string[], agora: number): string | undefined {
+function parteExcecoes(datas: string[], agora: number): Parte | undefined {
   const hoje = diaLocal(agora)
   const dias = datas
     .map(d => Date.parse(`${d}T00:00:00Z`) / DIA - hoje)
     .filter(n => Number.isFinite(n))
   if (!dias.length) return undefined
   const vencidas = dias.filter(n => n < 0).length
-  if (vencidas) return `${vencidas} piso-ok vencida${vencidas > 1 ? 's' : ''}`
+  if (vencidas) return { texto: `${vencidas} piso-ok vencida${vencidas > 1 ? 's' : ''}`, tom: 'ruim' }
   const longas = dias.filter(n => n > 90).length // o piso recusa prazo acima de 90 dias
-  if (longas) return `${longas} piso-ok com prazo acima de 90 d`
+  if (longas) return { texto: `${longas} piso-ok com prazo acima de 90 d`, tom: 'alerta' }
   const proxima = Math.min(...dias)
   if (proxima > 30) return undefined
-  return proxima === 0 ? 'piso-ok vence hoje' : `piso-ok vence em ${proxima} d`
+  const texto = proxima === 0 ? 'piso-ok vence hoje' : `piso-ok vence em ${proxima} d`
+  return { texto, tom: proxima <= 7 ? 'alerta' : 'neutro' }
 }
 
 async function desenhar($: EngineInterface) {
   if (!estado) {
-    $.ui.status(undefined)
+    await update($, faixa, () => null)
     return
   }
   const agora = await $.clock.now()
   const ultima = (await $.store.get(chave(estado.top))) as Verificacao | undefined
-  const partes = ['esteira']
-  if (caminho) partes.push(caminho)
-  partes.push(ultima ? `verificar ${ultima.ok ? '✓' : '✗'} ${idade(agora - ultima.at)}` : 'verificar não rodou')
-  partes.push(textoPiso(estado.piso))
-  const excecoes = textoExcecoes(estado.datas, agora)
+  const partes: Parte[] = [{ texto: 'esteira', tom: 'neutro' }]
+  if (caminho) partes.push({ texto: caminho, tom: 'neutro' })
+  partes.push(
+    ultima
+      ? { texto: `verificar ${ultima.ok ? '✓' : '✗'} ${idade(agora - ultima.at)}`, tom: ultima.ok ? 'bom' : 'ruim' }
+      : { texto: 'verificar não rodou', tom: 'neutro' },
+  )
+  partes.push(partePiso(estado.piso))
+  const excecoes = parteExcecoes(estado.datas, agora)
   if (excecoes) partes.push(excecoes)
-  $.ui.status(partes.join(' · '))
+  await update($, faixa, () => partes)
 }
+
+const COR: Record<Exclude<Tom, 'neutro'>, Color> = { bom: 'success', alerta: 'warning', ruim: 'error' }
 
 async function atualizar($: EngineInterface) {
   const minha = ++geracao
@@ -138,6 +152,7 @@ async function instalarGuarda($: EngineInterface) {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const r = await next(e)
+    $.ui.status(undefined) // a linha de status de versoes antigas deste plugin, se ficou
     await instalarGuarda($)
     relogio?.cancel()
     relogio = $.clock.every(60000, () => void desenhar($))
@@ -170,5 +185,26 @@ export const register: Register = on => {
     const ran = await next(e)
     agendar($)
     return ran
+  })
+
+  // Uma linha so, que quebra entre as partes em tela estreita (o celular). Cede a vez a pesquisa.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const partes = await read($, faixa)
+    if (e.props.hasSurvey || !partes) return next(e)
+    const { Box, Text } = $.ui.resolve(e)
+    return (
+      <Box flexDirection="row" flexWrap="wrap">
+        {partes.map((p, i) => (
+          <Text
+            key={`p${i}`}
+            bold={i === 0}
+            dimColor={p.tom === 'neutro' && i > 0}
+            color={p.tom === 'neutro' ? undefined : COR[p.tom]}
+          >
+            {i === 0 ? p.texto : ` · ${p.texto}`}
+          </Text>
+        ))}
+      </Box>
+    )
   })
 }

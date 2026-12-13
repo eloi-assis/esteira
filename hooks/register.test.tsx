@@ -1,5 +1,6 @@
-import type { On } from 'claude-code'
+import type { On, RenderSurface } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
+import type { Engine } from 'claude-code/testing'
 
 // Nada fica abaixo do mod: cada hook daqui faz o papel do Claude Code.
 // Uma chamada em `$` responde `{ value }`; um evento, com o proprio resultado.
@@ -35,6 +36,36 @@ function mundo(on: On, saidaEstado: string, pathAceito = true) {
 }
 
 const inicio = { cwd: '/proj', surface: 'terminal', isInteractive: true } as const
+
+const TELAS = ['terminal', 'desktop', 'vscode', 'mobile'] as const
+const BANDA = {
+  hasSurvey: false,
+  isCollapsed: false,
+  isWorking: false,
+  maxRows: 20,
+  bodyColumns: 36,
+  scroll: { offset: 0, bodyRows: 20 },
+  view: {},
+}
+
+function montar($: Engine, surface: RenderSurface = 'mobile', hasSurvey = false) {
+  return $.ui.mount({ plugin: 'esteira', surface, component: 'AbovePrompt', props: { ...BANDA, hasSurvey } })
+}
+
+type Montada = Awaited<ReturnType<typeof montar>>
+
+// O texto da faixa como a pessoa le, ou undefined quando o plugin nao desenhou linha.
+async function ler(ui: Montada) {
+  const textos = await ui.findAll({ type: 'Text' })
+  return textos.length ? textos.map(t => t.text).join('') : undefined
+}
+
+async function faixa($: Engine, surface: RenderSurface = 'mobile') {
+  const ui = await montar($, surface)
+  const texto = await ler(ui)
+  await ui.unmount()
+  return texto
+}
 
 test('com o PATH aceito, a guarda entra pelo PATH e nenhum comando e reescrito', async ($, on) => {
   const { clock, comandos, paths } = mundo(on, '')
@@ -74,29 +105,48 @@ test('com o PATH recusado, todo comando com git e commit ou push recebe o prefix
   expect(resto[0]).toMatch(/^export PATH='.*\/shell\/bin':"\$PATH"\ngit add -A && git commit -m "x"$/)
 })
 
-test('fora de projeto com esteira a linha de status fica vazia', async ($, on) => {
+test('fora de projeto com esteira nenhuma tela ganha faixa', async ($, on) => {
   const { clock, status } = mundo(on, '')
   await $.session.start(inicio)
   await clock.settle()
 
-  expect(status.at(-1)).toBeUndefined()
+  for (const tela of TELAS) expect(await faixa($, tela)).toBeUndefined()
+  // a linha de status de versoes antigas e limpa, e nada mais e posto nela
+  expect(status).toEqual([undefined])
 })
 
-test('a linha de status junta caminho, verificar, piso e excecao proxima', async ($, on) => {
+test('a faixa junta caminho, verificar, piso e excecao proxima, igual em toda tela', async ($, on) => {
   const { clock, status } = mundo(on, 'top=/proj\npiso=limpo\ndatas=2026-12-25\ndatas=2027-02-01\n')
   await $.session.start(inicio)
   await clock.settle()
-  expect(status.at(-1)).toBe('esteira · verificar não rodou · piso limpo · piso-ok vence em 12 d')
+  for (const tela of TELAS) {
+    expect(await faixa($, tela)).toBe('esteira · verificar não rodou · piso limpo · piso-ok vence em 12 d')
+  }
 
+  // aberta no celular, a faixa se redesenha sozinha quando o estado muda
+  const ui = await montar($, 'mobile')
   await $.tool.call({ tool: 'Read', file_path: '/root/.claude/plugins/cache/eloipa-plugins/esteira/0.2.0/references/manter.md' })
   await $.tool.call({ tool: 'Bash', command: './verificar' })
   await clock.advance(3 * 60 * 1000)
+  expect(await ler(ui)).toBe('esteira · manter · verificar ✓ há 3 min · piso limpo · piso-ok vence em 12 d')
+  expect((await ui.find({ type: 'Text', text: 'verificar ✓' }))?.props.color).toBe('success')
+  await ui.unmount()
 
-  expect(status.at(-1)).toBe('esteira · manter · verificar ✓ há 3 min · piso limpo · piso-ok vence em 12 d')
+  expect(status).toEqual([undefined])
+})
+
+test('com uma pesquisa na faixa, o plugin cede a vez', async ($, on) => {
+  const { clock } = mundo(on, 'top=/proj\npiso=limpo\n')
+  await $.session.start(inicio)
+  await clock.settle()
+
+  const ui = await montar($, 'mobile', true)
+  expect(await ler(ui)).toBeUndefined()
+  await ui.unmount()
 })
 
 test('so conta o verificar cujo codigo de saida e o do comando', async ($, on) => {
-  const { clock, status } = mundo(on, 'top=/proj\npiso=limpo\n')
+  const { clock } = mundo(on, 'top=/proj\npiso=limpo\n')
   await $.session.start(inicio)
   await clock.settle()
   for (const command of [
@@ -114,29 +164,33 @@ test('so conta o verificar cujo codigo de saida e o do comando', async ($, on) =
   }
   await $.tool.call({ tool: 'Bash', command: './verificar', run_in_background: true })
   await clock.advance(60 * 1000)
-  expect(status.at(-1)).toBe('esteira · verificar não rodou · piso limpo')
+  expect(await faixa($)).toBe('esteira · verificar não rodou · piso limpo')
 
   await $.tool.call({ tool: 'Bash', command: 'cd /proj && timeout 900 ./verificar 2>&1' })
   await clock.advance(60 * 1000)
-  expect(status.at(-1)).toBe('esteira · verificar ✓ há 1 min · piso limpo')
+  expect(await faixa($)).toBe('esteira · verificar ✓ há 1 min · piso limpo')
 
   await $.tool.call({ tool: 'Bash', command: 'bash verificar > /tmp/v.log # FALHA' })
   await clock.advance(60 * 1000)
-  expect(status.at(-1)).toBe('esteira · verificar não rodou · piso limpo'.replace('não rodou', '✗ há 1 min'))
+  expect(await faixa($)).toBe('esteira · verificar ✗ há 1 min · piso limpo')
 })
 
 test('achados e excecao vencida aparecem', async ($, on) => {
-  const { clock, status } = mundo(on, 'top=/proj\npiso=2\ndatas=2026-11-01\n')
+  const { clock } = mundo(on, 'top=/proj\npiso=2\ndatas=2026-11-01\n')
   await $.session.start(inicio)
   await clock.settle()
 
-  expect(status.at(-1)).toBe('esteira · verificar não rodou · piso: 2 achados · 1 piso-ok vencida')
+  const ui = await montar($, 'mobile')
+  expect(await ler(ui)).toBe('esteira · verificar não rodou · piso: 2 achados · 1 piso-ok vencida')
+  expect((await ui.find({ type: 'Text', text: 'piso: 2 achados' }))?.props.color).toBe('error')
+  expect((await ui.find({ type: 'Text', text: 'piso-ok vencida' }))?.props.color).toBe('error')
+  await ui.unmount()
 })
 
 test('piso-ok com prazo acima de 90 dias aparece', async ($, on) => {
-  const { clock, status } = mundo(on, 'top=/proj\npiso=limpo\ndatas=2027-12-01\n')
+  const { clock } = mundo(on, 'top=/proj\npiso=limpo\ndatas=2027-12-01\n')
   await $.session.start(inicio)
   await clock.settle()
 
-  expect(status.at(-1)).toBe('esteira · verificar não rodou · piso limpo · 1 piso-ok com prazo acima de 90 d')
+  expect(await faixa($)).toBe('esteira · verificar não rodou · piso limpo · 1 piso-ok com prazo acima de 90 d')
 })

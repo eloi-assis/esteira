@@ -19,7 +19,7 @@ Atualizar a pasta: `git -C ~/.claude/skills/esteira pull`.
 
 ## O que o plugin traz além da skill
 
-Instalado como plugin, a esteira traz também um mod (`hooks/` e `shell/`), que só age em projeto que adotou a esteira (tem `PISO.md` ou `verificar` na raiz). A pasta de skill não traz o mod.
+Instalado como plugin, a esteira traz também um mod (`hooks/`, `shell/` e `types/`), que só age em projeto que adotou a esteira (tem `PISO.md` ou `verificar` na raiz). A pasta de skill não traz o mod.
 
 **Guarda de commit e push.** Um `git` próprio entra na frente do PATH dos comandos do modelo e repassa tudo ao git de verdade, menos `commit` e `push`:
 
@@ -31,15 +31,15 @@ Instalado como plugin, a esteira traz também um mod (`hooks/` e `shell/`), que 
 
 O piso usado é o `scripts/piso.py` do projeto; sem ele, o do plugin.
 
-**Linha de status.** `esteira · <caminho da skill> · verificar ✓ há 3 min · piso limpo · piso-ok vence em 12 d`. O resultado do `./verificar` só conta quando o comando inteiro foi o verificar (sem pipe nem outro comando depois), para o código de saída ser o dele.
+**Faixa acima da caixa de mensagem.** `esteira · <caminho da skill> · verificar ✓ há 3 min · piso limpo · piso-ok vence em 12 d`, com verde, amarelo e vermelho onde pede atenção. Aparece em toda tela ligada à sessão: terminal, app de desktop, VS Code e app do celular, onde quebra entre as partes se a linha não couber. O resultado do `./verificar` só conta quando o comando inteiro foi o verificar (sem pipe nem outro comando depois), para o código de saída ser o dele.
 
 Limites:
 
 - É guarda-corpo contra deslize, não barreira: `/usr/bin/git commit` passa por fora.
-- Ligado no meio de uma sessão, a guarda vale a partir da próxima sessão; a linha de status vale na hora. Se o PATH da sessão não puder ser mudado, o mod põe o PATH na frente dos comandos que mencionam git e commit/push.
-- Custo: cerca de 5 a 10 ms por chamada de git. O piso roda só em commit e push, e a linha de status recalcula 10 s depois da última mudança.
+- Ligado no meio de uma sessão, a guarda vale a partir da próxima sessão; a faixa vale na hora. Se o PATH da sessão não puder ser mudado, o mod põe o PATH na frente dos comandos que mencionam git e commit/push.
+- Custo: cerca de 5 a 10 ms por chamada de git. O piso roda só em commit e push, e a faixa recalcula 10 s depois da última mudança.
 - Módulos de hooks em plugins instalados ainda estão em liberação gradual no Claude Code: onde não estiverem ligados, o plugin funciona só como skill.
 
 ## Testes
 
-`testes/piso.sh` cobre o `scripts/piso.py`, `testes/wrapper.sh` cobre a guarda (`shell/bin/git`) e `claude plugin test .` cobre o módulo de hooks. As duas baterias em shell precisam de bash, python3, git e do `date` do GNU.
+`testes/piso.sh` cobre o `scripts/piso.py`, `testes/wrapper.sh` cobre a guarda (`shell/bin/git`) e `claude plugin test .` cobre o módulo de hooks, com a faixa desenhada em cada tela, celular incluso. As duas baterias em shell precisam de bash, python3, git e do `date` do GNU.
