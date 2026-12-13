@@ -20,7 +20,7 @@ Termina quando você consegue prever a resposta do dono às próximas três perg
 
 Havendo bifurcação que se resolve olhando (duas telas possíveis, dois fluxos), faça um protótipo descartável em vez de discutir: um comando para rodar, sem testes, sem persistência, fora do código de produção. Sem decisão a tomar, sem protótipo. O resultado é a decisão; o protótipo vai fora.
 
-Em interface de projeto que usa o Selen, as regras visuais vêm da skill `selen`, não daqui.
+Em interface de projeto que tem design system próprio, com skill dele, as regras visuais vêm dessa skill, não daqui.
 
 ## 3. Escreva o combinado
 
