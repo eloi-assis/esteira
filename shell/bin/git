@@ -1,0 +1,301 @@
+#!/usr/bin/env bash
+# Guarda da esteira. Fica na frente do PATH dos comandos do modelo e repassa tudo ao git de verdade,
+# menos commit e push em projeto que adotou a esteira (PISO.md ou verificar na raiz). Nesses:
+#   - recusa commit e push direto na branch principal;
+#   - roda o piso (scripts/piso.py) antes, e recusa se ele achar algo.
+# Nao e barreira de seguranca: "command -p git" ou o caminho absoluto passam por fora.
+
+eu=${BASH_SOURCE[0]%/*}
+real=""
+IFS=: read -r -a dirs <<< "$PATH"
+for d in "${dirs[@]}"; do
+  [ -z "$d" ] && d=.
+  [ "$d" = "$eu" ] && continue
+  if [ -x "$d/git" ] && [ ! -d "$d/git" ] && [ ! "$d/git" -ef "${BASH_SOURCE[0]}" ]; then
+    real="$d/git"; break
+  fi
+done
+if [ -z "$real" ]; then echo "esteira: git de verdade nao encontrado no PATH" >&2; exit 127; fi
+
+# PATH sem esta pasta, para o piso e o git interno nao passarem de novo por aqui
+PATH_LIMPO=":$PATH:"; PATH_LIMPO=${PATH_LIMPO//":$eu:"/:}; PATH_LIMPO=${PATH_LIMPO#:}; PATH_LIMPO=${PATH_LIMPO%:}
+
+aviso() { echo "esteira: $*" >&2; }
+
+# separa opcoes globais (antes do subcomando) do resto
+gopts=(); i=0; n=$#; args=("$@"); sub=""
+while [ $i -lt $n ]; do
+  a=${args[$i]}
+  case "$a" in
+    -C|-c|--git-dir|--work-tree|--namespace|--exec-path|--config-env) gopts+=("$a" "${args[$((i+1))]}"); i=$((i+2)) ;;
+    -*) gopts+=("$a"); i=$((i+1)) ;;
+    *) sub=$a; i=$((i+1)); break ;;
+  esac
+done
+resto=("${args[@]:$i}")
+
+g() { PATH=$PATH_LIMPO "$real" "${gopts[@]}" "$@"; }
+
+# comandos embutidos: o git ignora apelido com esse nome, entao nem consulta
+embutido() {
+  case "$1" in
+    add|am|apply|archive|bisect|blame|branch|bundle|cat-file|checkout|cherry|cherry-pick|clean|clone|config|describe|diff|difftool|\
+    fetch|for-each-ref|format-patch|fsck|gc|grep|hash-object|help|init|log|ls-files|ls-remote|ls-tree|merge|merge-base|mergetool|mv|\
+    name-rev|notes|pull|range-diff|read-tree|rebase|reflog|remote|repack|replace|reset|restore|rev-list|rev-parse|revert|rm|shortlog|\
+    show|show-ref|sparse-checkout|stash|status|submodule|switch|symbolic-ref|tag|update-index|update-ref|var|version|whatchanged|\
+    worktree|write-tree) return 0 ;;
+  esac
+  return 1
+}
+
+# apelido (git ci -> commit, encadeado ou nao) conta como o subcomando que ele chama.
+# Apelido de shell ('!git commit ...') roda fora desta guarda; num projeto da esteira ele e recusado.
+apelido_shell=""
+nivel=0
+while [ -n "$sub" ] && [ "$sub" != commit ] && [ "$sub" != push ] && ! embutido "$sub" && [ $nivel -lt 10 ]; do
+  nivel=$((nivel+1))
+  val=$(g config --get "alias.$sub" 2>/dev/null) || break
+  case "$val" in
+    '!'*) [[ $val =~ (^|[^[:alnum:]_-])(commit|push)([^[:alnum:]_-]|$) ]] && apelido_shell=$val; break ;;
+  esac
+  extra=()
+  while IFS= read -r -d '' x; do extra+=("$x"); done < <(printf '%s' "$val" | xargs printf '%s\0' 2>/dev/null)
+  [ ${#extra[@]} -gt 0 ] || read -r -a extra <<< "$val"
+  # o apelido pode comecar com opcoes globais (alias.ci = '-c x=y commit')
+  j=0
+  while [ $j -lt ${#extra[@]} ]; do
+    case "${extra[$j]}" in
+      -C|-c|--git-dir|--work-tree|--namespace|--exec-path|--config-env) gopts+=("${extra[$j]}" "${extra[$((j+1))]}"); j=$((j+2)) ;;
+      -*) gopts+=("${extra[$j]}"); j=$((j+1)) ;;
+      *) break ;;
+    esac
+  done
+  [ $j -lt ${#extra[@]} ] || break
+  sub=${extra[$j]}; resto=("${extra[@]:$((j+1))}" "${resto[@]}")
+done
+
+if [ -z "$apelido_shell" ]; then
+  case "$sub" in commit|push) ;; *) exec "$real" "$@" ;; esac
+  # pedido de ajuda e ensaio nao gravam nada (sem confundir com o valor de -m, -F, -o...)
+  pula=0
+  for a in "${resto[@]}"; do
+    if [ $pula = 1 ]; then pula=0; continue; fi
+    case "$a" in
+      --) break ;;
+      -h|--help|--dry-run) exec "$real" "$@" ;;
+      -n) [ "$sub" = push ] && exec "$real" "$@" ;;
+      -m|-F|-C|-c|-t|--author|--date|--cleanup|--fixup|--squash|--trailer|--template|--file|--message|\
+      --reuse-message|--reedit-message|-o|--push-option|--repo|--receive-pack|--exec) pula=1 ;;
+      --*) ;;
+      -*) [ "$sub" = commit ] && [[ $a =~ ^-[a-zA-Z]*[mFCct]$ ]] && ! [[ $a =~ ^-[a-zA-Z]*[uS] ]] && pula=1 ;;
+    esac
+  done
+fi
+
+top=$(g rev-parse --show-toplevel 2>/dev/null) || exec "$real" "$@"
+{ [ -f "$top/PISO.md" ] || [ -f "$top/verificar" ]; } || exec "$real" "$@"
+
+if [ -n "$apelido_shell" ]; then
+  aviso "o apelido '$sub' roda git commit/push por um shell, fora da guarda da esteira. Rode o git commit/push direto."
+  exit 1
+fi
+
+tem() { g rev-parse -q --verify "$1" >/dev/null 2>&1; }
+
+# no push, que ja vai a rede, aprende a branch principal do remoto se ainda nao sabe
+if [ "$sub" = push ] && ! tem refs/remotes/origin/HEAD && g remote get-url origin >/dev/null 2>&1; then
+  GIT_TERMINAL_PROMPT=0 g remote set-head origin -a >/dev/null 2>&1
+fi
+
+principal=""
+if ref=$(g symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null) && tem "refs/remotes/$ref"; then
+  principal=${ref#origin/}
+else
+  for b in main master trunk; do
+    if tem "refs/heads/$b" || tem "refs/remotes/origin/$b"; then principal=$b; break; fi
+  done
+fi
+[ -n "$principal" ] || principal=main   # sem principal conhecida, o piso compara o push com o upstream
+branch=$(g symbolic-ref -q --short HEAD 2>/dev/null)
+
+base=""
+if tem "refs/remotes/origin/$principal"; then base="origin/$principal"
+elif tem "refs/heads/$principal"; then base=$principal; fi
+
+piso=""
+if [ -f "$top/scripts/piso.py" ]; then piso="$top/scripts/piso.py"
+elif [ -f "$eu/../../scripts/piso.py" ]; then piso="$eu/../../scripts/piso.py"   # o do proprio plugin
+elif [ -f "$HOME/.claude/skills/esteira/scripts/piso.py" ]; then piso="$HOME/.claude/skills/esteira/scripts/piso.py"; fi
+
+# roda o piso; recusa se achar algo ou se nao conseguir rodar
+rodar_piso() {
+  local saida codigo
+  if [ -z "$piso" ]; then aviso "aviso: scripts/piso.py nao encontrado; $sub segue sem checar o piso."; return 0; fi
+  if ! PATH=$PATH_LIMPO command -v python3 >/dev/null; then aviso "aviso: python3 nao encontrado; $sub segue sem checar o piso."; return 0; fi
+  saida=$(cd "$top" && PATH=$PATH_LIMPO PISO_BASE=$base python3 "$piso" "$@" 2>&1); codigo=$?
+  [ $codigo = 0 ] && return 0
+  echo "$saida" >&2
+  if [ $codigo = 1 ]; then aviso "$sub recusado pelo piso."
+  else
+    aviso "$sub recusado: o piso nao conseguiu rodar (codigo $codigo)."
+    case "$saida" in *"nao achei a base"*|*"base origin/HEAD"*) aviso "Para ensinar a branch principal: git remote set-head origin -a (ou PISO_BASE=<branch>)." ;; esac
+  fi
+  return 1
+}
+
+if [ "$sub" = commit ]; then
+  if [ "$branch" = "$principal" ] && tem HEAD; then
+    aviso "commit direto na $principal recusado. Crie uma branch (git switch -c <nome>) e leve a mudanca por pull request."
+    exit 1
+  fi
+  # merge, revert e cherry-pick trazem mudancas ja revisadas; o push confere o resultado contra a base
+  for f in MERGE_HEAD REVERT_HEAD CHERRY_PICK_HEAD; do tem "$f" && exec "$real" "$@"; done
+  devolve_indice() { if [ -n "$tinha_idx" ]; then export GIT_INDEX_FILE=$idx_usuario; else unset GIT_INDEX_FILE; fi; }
+  # o que o commit vai gravar: o indice, ou o indice montado com -a, -i ou caminhos
+  todos=0; incluir=0; caminhos=(); de_arquivo=0; pula=0; fim=0
+  for a in "${resto[@]}"; do
+    if [ $pula = 1 ]; then pula=0; continue; fi
+    if [ $fim = 1 ]; then caminhos+=("$a"); continue; fi
+    case "$a" in
+      --) fim=1 ;;
+      --author|--date|--cleanup|--fixup|--squash|--trailer|--template|--file|--message|--reuse-message|--reedit-message) pula=1 ;;
+      --all) todos=1 ;;
+      --include) incluir=1 ;;
+      --pathspec-from-file|--pathspec-from-file=*) de_arquivo=1 ;;
+      --*) ;;
+      -?*)
+        grupo=${a#-}
+        while [ -n "$grupo" ]; do
+          l=${grupo:0:1}; grupo=${grupo:1}
+          case "$l" in
+            a) todos=1 ;;
+            i) incluir=1 ;;
+            m|F|C|c|t) [ -z "$grupo" ] && pula=1; grupo="" ;;   # o resto do grupo, ou o proximo argumento, e o valor
+            u|S) grupo="" ;;                                     # valor opcional colado
+          esac
+        done ;;
+      *) caminhos+=("$a") ;;
+    esac
+  done
+  if [ $de_arquivo = 1 ]; then
+    modo=(--base HEAD)   # caminhos num arquivo: confere a arvore de trabalho inteira
+    tem HEAD || modo=(--staged)
+    rodar_piso "${modo[@]}" || exit 1
+    exec "$real" "$@"
+  fi
+  tmp=""
+  if [ $todos = 1 ] || [ ${#caminhos[@]} -gt 0 ]; then
+    # monta num indice temporario o que o commit vai gravar, sem tocar no indice de verdade
+    idx_usuario=${GIT_INDEX_FILE-}; tinha_idx=${GIT_INDEX_FILE+1}
+    atual=${GIT_INDEX_FILE:-$(g rev-parse --absolute-git-dir)/index}
+    tmp=$(mktemp -d)
+    export GIT_INDEX_FILE="$tmp/index"
+    if [ ${#caminhos[@]} -gt 0 ] && [ $incluir = 0 ]; then
+      if tem HEAD; then g read-tree HEAD; else g read-tree --empty; fi   # --only: HEAD mais esses caminhos
+    elif [ -f "$atual" ]; then
+      cp "$atual" "$GIT_INDEX_FILE"
+    fi
+    if [ ${#caminhos[@]} -gt 0 ]; then
+      # o commit por caminho grava, desses caminhos, o que ja era rastreado (mudado ou apagado) e o que
+      # o indice de verdade conhece (arquivo novo ou renomeado no stage); nunca arquivo nao rastreado
+      conhecidos=()
+      while IFS= read -r -d '' f; do conhecidos+=("$f"); done < <(GIT_INDEX_FILE=$atual g ls-files -z -- "${caminhos[@]}" 2>/dev/null)
+      g add -u -- "${caminhos[@]}" >/dev/null 2>&1; ok_u=$?
+      ok_c=1
+      if [ ${#conhecidos[@]} -gt 0 ]; then g add -f -- "${conhecidos[@]}" >/dev/null 2>&1; ok_c=$?; fi
+      [ $ok_u = 0 ] || [ $ok_c = 0 ]
+    else
+      g add -u -- :/ >/dev/null 2>&1
+    fi
+    if [ $? != 0 ]; then   # caminho invalido: o git mesmo explica o erro
+      devolve_indice; rm -rf "$tmp"; exec "$real" "$@"
+    fi
+  fi
+  rodar_piso --staged; codigo=$?
+  [ -n "$tmp" ] && devolve_indice
+  [ -n "$tmp" ] && rm -rf "$tmp"
+  [ $codigo = 0 ] || exit 1
+  exec "$real" "$@"
+fi
+
+# push
+remoto=""; refspecs=(); todos=0; espelho=0; so_tags=0; apagar=0; pula=0
+for a in "${resto[@]}"; do
+  if [ $pula = 1 ]; then pula=0; continue; fi
+  case "$a" in
+    -o|--push-option|--repo|--receive-pack|--exec) pula=1 ;;
+    --all|--branches) todos=1 ;;
+    --mirror) espelho=1 ;;
+    --tags) so_tags=1 ;;
+    -d|--delete) apagar=1 ;;
+    -*) ;;
+    *) if [ -z "$remoto" ]; then remoto=$a; else refspecs+=("$a"); fi ;;
+  esac
+done
+[ -n "$remoto" ] || remoto=$(g config --get "branch.$branch.remote" 2>/dev/null)
+[ -n "$remoto" ] || remoto=origin
+
+remoto_sem_principal() {
+  tem "refs/remotes/$remoto/$principal" && return 1
+  [ -z "$(g ls-remote --heads "$remoto" "$principal" 2>/dev/null)" ]
+}
+
+recusar_principal() {
+  if remoto_sem_principal; then
+    aviso "primeira publicacao da $principal em $remoto: liberada (o remoto ainda nao tem a $principal)."
+    return 0
+  fi
+  aviso "push direto na $principal recusado. Envie uma branch e abra pull request; a $principal so recebe com o CI verde."
+  exit 1
+}
+
+pontas=()
+if [ $espelho = 1 ]; then
+  aviso "push --mirror recusado num projeto da esteira: envie as branches pelo nome."
+  exit 1
+elif [ $todos = 1 ]; then
+  while IFS= read -r b; do
+    if [ "$b" = "$principal" ]; then
+      [ "$(g rev-parse "refs/heads/$b")" = "$(g rev-parse -q --verify "refs/remotes/$remoto/$b")" ] || recusar_principal
+    else
+      pontas+=("refs/heads/$b")
+    fi
+  done < <(g for-each-ref --format='%(refname:short)' refs/heads)
+elif [ ${#refspecs[@]} = 0 ]; then
+  if [ $so_tags = 0 ] && [ $apagar = 0 ]; then
+    destino=$(g rev-parse --abbrev-ref --symbolic-full-name "@{push}" 2>/dev/null); destino=${destino#*/}
+    [ -n "$destino" ] || destino=$branch
+    [ "$destino" = "$principal" ] && recusar_principal
+    [ -n "$branch" ] && pontas+=(HEAD)
+  fi
+else
+  for r in "${refspecs[@]}"; do
+    r=${r#+}
+    if [[ $r == *'*'* ]]; then
+      case "$r" in refs/tags/*) continue ;; esac
+      aviso "push com refspec curinga ($r) recusado: a guarda nao confere cada branch. Envie as branches pelo nome."
+      exit 1
+    fi
+    if [[ $r == *:* ]]; then orig=${r%%:*}; dest=${r#*:}; else orig=$r; dest=$r; fi
+    [ "$orig" = @ ] && orig=HEAD
+    [ "$dest" = @ ] || [ "$dest" = HEAD ] && dest=$branch
+    dest=${dest#refs/heads/}
+    if [ $apagar = 1 ] || [ -z "$orig" ]; then
+      [ "${dest:-$orig}" = "$principal" ] && { aviso "apagar a $principal no remoto recusado."; exit 1; }
+      continue
+    fi
+    case "$orig" in refs/tags/*) continue ;; esac
+    if ! tem "refs/heads/$orig" && tem "refs/tags/$orig" && [ "$orig" != HEAD ]; then continue; fi
+    [ "$dest" = "$principal" ] && recusar_principal
+    pontas+=("$orig")
+  done
+fi
+
+if [ ${#pontas[@]} -gt 0 ] && [ -n "$piso" ] && ! grep -q -- '--tip' "$piso"; then
+  aviso "aviso: o piso.py deste projeto e antigo (sem --tip); push segue sem checar o piso. Atualize scripts/piso.py."
+  exec "$real" "$@"
+fi
+for p in "${pontas[@]}"; do
+  rodar_piso --tip "$p" || exit 1
+done
+exec "$real" "$@"

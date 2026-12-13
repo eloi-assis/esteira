@@ -1,2 +1,4 @@
 __pycache__/
 *.skill
+.claude-plugin/types/
+node_modules/

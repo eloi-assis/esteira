@@ -16,3 +16,26 @@ Só num computador, como pasta de skill (não use junto com o plugin, ou a skill
     git clone https://github.com/eloi-assis/esteira ~/.claude/skills/esteira
 
 Atualizar a pasta: `git -C ~/.claude/skills/esteira pull`.
+
+## O que o plugin traz além da skill
+
+Instalado como plugin, a esteira traz também um mod (`hooks/` e `shell/`), que só age em projeto que adotou a esteira (tem `PISO.md` ou `verificar` na raiz). A pasta de skill não traz o mod.
+
+**Guarda de commit e push.** Um `git` próprio entra na frente do PATH dos comandos do modelo e repassa tudo ao git de verdade, menos `commit` e `push`:
+
+- recusa commit direto na branch principal e push para ela (a primeira publicação num remoto vazio passa);
+- antes do commit, roda `scripts/piso.py --staged` sobre exatamente o que o commit vai gravar (`-a`, `-i` e caminhos incluídos);
+- antes do push, roda o piso em cada branch enviada (`--tip`), inclusive em `--all`; recusa `--mirror` e refspec com curinga;
+- apelidos contam (`git ci`, encadeados); apelido de shell (`!git commit ...`) é recusado, porque roda fora da guarda;
+- `-h`, `--help` e `--dry-run` passam direto. Sem `piso.py` ou sem `python3`, avisa e deixa passar.
+
+O piso usado é o `scripts/piso.py` do projeto; sem ele, o do plugin.
+
+**Linha de status.** `esteira · <caminho da skill> · verificar ✓ há 3 min · piso limpo · piso-ok vence em 12 d`. O resultado do `./verificar` só conta quando o comando inteiro foi o verificar (sem pipe nem outro comando depois), para o código de saída ser o dele.
+
+Limites:
+
+- É guarda-corpo contra deslize, não barreira: `/usr/bin/git commit` passa por fora.
+- Ligado no meio de uma sessão, a guarda vale a partir da próxima sessão; a linha de status vale na hora. Se o PATH da sessão não puder ser mudado, o mod põe o PATH na frente dos comandos que mencionam git e commit/push.
+- Custo: cerca de 5 a 10 ms por chamada de git. O piso roda só em commit e push, e a linha de status recalcula 10 s depois da última mudança.
+- Módulos de hooks em plugins instalados ainda estão em liberação gradual no Claude Code: onde não estiverem ligados, o plugin funciona só como skill.
