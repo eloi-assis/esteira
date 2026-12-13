@@ -39,3 +39,7 @@ Limites:
 - Ligado no meio de uma sessão, a guarda vale a partir da próxima sessão; a linha de status vale na hora. Se o PATH da sessão não puder ser mudado, o mod põe o PATH na frente dos comandos que mencionam git e commit/push.
 - Custo: cerca de 5 a 10 ms por chamada de git. O piso roda só em commit e push, e a linha de status recalcula 10 s depois da última mudança.
 - Módulos de hooks em plugins instalados ainda estão em liberação gradual no Claude Code: onde não estiverem ligados, o plugin funciona só como skill.
+
+## Testes
+
+`testes/piso.sh` cobre o `scripts/piso.py`, `testes/wrapper.sh` cobre a guarda (`shell/bin/git`) e `claude plugin test .` cobre o módulo de hooks. As duas baterias em shell precisam de bash, python3, git e do `date` do GNU.

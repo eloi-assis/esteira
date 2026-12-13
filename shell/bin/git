@@ -6,12 +6,15 @@
 # Nao e barreira de seguranca: "command -p git" ou o caminho absoluto passam por fora.
 
 eu=${BASH_SOURCE[0]%/*}
+# outra copia desta guarda (plugin e mod de desenvolvimento juntos, por exemplo) e pulada: so a primeira
+# do PATH age, e uma nunca toma a outra pelo git de verdade (as duas se chamariam sem fim)
+eh_guarda() { local l1 l2; { IFS= read -r l1; IFS= read -r l2; } < "$1" 2>/dev/null; [[ $l2 == "# Guarda da esteira."* ]]; }
 real=""
 IFS=: read -r -a dirs <<< "$PATH"
 for d in "${dirs[@]}"; do
   [ -z "$d" ] && d=.
   [ "$d" = "$eu" ] && continue
-  if [ -x "$d/git" ] && [ ! -d "$d/git" ] && [ ! "$d/git" -ef "${BASH_SOURCE[0]}" ]; then
+  if [ -x "$d/git" ] && [ ! -d "$d/git" ] && [ ! "$d/git" -ef "${BASH_SOURCE[0]}" ] && ! eh_guarda "$d/git"; then
     real="$d/git"; break
   fi
 done
