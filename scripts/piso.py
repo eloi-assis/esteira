@@ -4,12 +4,13 @@
   piso.py                 compara o trabalho atual com a base (origin/HEAD, ou $PISO_BASE)
   piso.py --base REF      compara com outra referencia
   piso.py --staged        olha so o que esta no stage (para pre-commit)
+  piso.py --commits       so o que ja foi commitado desde a base (para pre-push); combina com --base
   piso.py vencidas        lista excecoes "piso-ok" com data vencida no repositorio todo
 
 O que acusa, so em linhas ADICIONADAS ou arquivos APAGADOS pela mudanca:
   teste-pulado, teste-apagado, supressao, portao-desligado, limiar-baixado, erro-engolido
 
-Excecao legitima: na mesma linha ou na linha de cima, escreva
+Excecao legitima: na mesma linha, ou numa linha so de comentario logo acima, escreva
   piso-ok(AAAA-MM-DD): motivo
 A data e o vencimento. Vencida, volta a acusar. Sem data, nao vale.
 
@@ -21,6 +22,7 @@ from datetime import date
 HOJE = date.today().isoformat()
 OK = re.compile(r"piso-ok\((\d{4}-\d{2}-\d{2})\):\s*\S")
 OK_QUALQUER = re.compile(r"piso-ok")
+SO_COMENTARIO = re.compile(r"\s*(#|//|/\*|\*|--|<!--|;)")  # linha de cima so vale se for so comentario
 
 IGNORAR = re.compile(r"(\.md|\.mdx|\.lock|-lock\.json|\.snap|\.svg)$|(^|/)piso\.py$|(^|/)(node_modules|vendor|dist|build)/")
 EH_TESTE = re.compile(r"(^|/)(tests?|__tests__|specs?|integration_test)/|[._-](test|spec)\.[a-z]+$|(^|/)test_[^/]+\.py$")
@@ -104,7 +106,7 @@ def analisar(args):
         if EH_CONFIG.search(arquivo):
             for chave, num in LIMIAR.findall(texto):
                 adicionados.setdefault((arquivo, chave.lower()), []).append((float(num), n, texto))
-        ex = excecao(texto) or excecao(anterior)
+        ex = excecao(texto) or (excecao(anterior) if SO_COMENTARIO.match(anterior) else None)
         for nome, onde, padrao in REGRAS:
             if onde is not None and not onde.search(arquivo):
                 continue
@@ -142,11 +144,27 @@ def main():
         sys.exit(vencidas())
     if a[:1] in (["-h"], ["--help"]):
         print(__doc__); sys.exit(0)
-    if a[:1] == ["--staged"]:
+    staged = commits = False
+    base = None
+    i = 0
+    while i < len(a):
+        if a[i] == "--staged":
+            staged = True
+        elif a[i] == "--commits":
+            commits = True
+        elif a[i] == "--base" and i + 1 < len(a):
+            base = a[i + 1]
+            i += 1
+        else:
+            print(__doc__, file=sys.stderr); sys.exit(2)
+        i += 1
+    if staged and (commits or base):
+        print("piso: --staged nao combina com --base nem --commits", file=sys.stderr); sys.exit(2)
+    if staged:
         args = ["--cached"]
     else:
-        base = a[1] if a[:1] == ["--base"] and len(a) == 2 else base_padrao() if not a else sys.exit(2)
-        args = [git("merge-base", base, "HEAD").strip()]
+        mb = git("merge-base", base or base_padrao(), "HEAD").strip()
+        args = [mb, "HEAD"] if commits else [mb]
     achados = analisar(args)
     if not achados:
         print("piso: limpo"); sys.exit(0)
