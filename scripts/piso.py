@@ -1,120 +1,182 @@
 #!/usr/bin/env python3
 """Piso: acusa mudancas que baixam a barra de qualidade em vez de resolver o problema.
 
-  piso.py                 compara o trabalho atual com a base (origin/HEAD, ou $PISO_BASE)
-  piso.py --base REF      compara com outra referencia
+  piso.py                 compara o trabalho atual (arquivos rastreados) com a base
+  piso.py --com-novos     idem, incluindo arquivos novos ainda nao adicionados
+  piso.py --base REF      usa outra base (padrao: $PISO_BASE, origin/HEAD, main, master, trunk)
   piso.py --staged        olha so o que esta no stage (para pre-commit)
-  piso.py --commits       so o que ja foi commitado desde a base (para pre-push); combina com --base
-  piso.py vencidas        lista excecoes "piso-ok" com data vencida no repositorio todo
+  piso.py --commits       so o que ja foi commitado desde a base (para pre-push)
+  piso.py --tip REF       como --commits, mas olhando REF em vez de HEAD
+  piso.py vencidas        lista excecoes "piso-ok" vencidas ou mal escritas no repositorio todo
 
 O que acusa, so em linhas ADICIONADAS ou arquivos APAGADOS pela mudanca:
-  teste-pulado, teste-apagado, supressao, portao-desligado, limiar-baixado, erro-engolido
+  teste-pulado, teste-comentado, teste-apagado, supressao, portao-desligado, limiar-baixado, erro-engolido
 
 Excecao legitima: na mesma linha, ou numa linha so de comentario logo acima, escreva
   piso-ok(AAAA-MM-DD): motivo
-A data e o vencimento. Vencida, volta a acusar. Sem data, nao vale.
+A data e o vencimento, no maximo 90 dias a frente. Vencida, volta a acusar.
+Para apagar um arquivo de teste de proposito, acrescente em qualquer arquivo da mudanca
+(por exemplo PISO.md) a linha:  piso-ok(AAAA-MM-DD): apaga <caminho do teste> porque <motivo>
 
-Saida: 0 limpo, 1 achados, 2 erro de uso ou de git. Sem dependencias alem de git e Python 3.8+.
+Saida: 0 limpo, 1 achados, 2 erro de uso, de git ou interno. Sem dependencias alem de git e Python 3.8+.
 """
-import re, subprocess, sys, os
-from datetime import date
+import os, re, shutil, subprocess, sys, tempfile
+from datetime import date, timedelta
 
-HOJE = date.today().isoformat()
-OK = re.compile(r"piso-ok\((\d{4}-\d{2}-\d{2})\):\s*\S")
-OK_QUALQUER = re.compile(r"piso-ok")
-SO_COMENTARIO = re.compile(r"\s*(#|//|/\*|\*|--|<!--|;)")  # linha de cima so vale se for so comentario
+HOJE = date.today()
+LIMITE = HOJE + timedelta(days=90)
+ARVORE_VAZIA = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+OK = re.compile(r"piso-ok\(([^)]*)\)(:\s*\S)?")
+SO_COMENTARIO = re.compile(r"\s*(#|//|--\s|<!--|/\*|\*\s|\*$)")
 
 IGNORAR = re.compile(r"(\.md|\.mdx|\.lock|-lock\.json|\.snap|\.svg)$|(^|/)piso\.py$|(^|/)(node_modules|vendor|dist|build)/")
-EH_TESTE = re.compile(r"(^|/)(tests?|__tests__|specs?|integration_test)/|[._-](test|spec)\.[a-z]+$|(^|/)test_[^/]+\.py$")
-EH_PORTAO = re.compile(r"(^|/)\.github/|(^|/)\.gitlab-ci|(^|/)\.husky/|(^|/)verificar[^/]*$|(^|/)Makefile$|(^|/)justfile$|(^|/)package\.json$|\.(ya?ml|sh)$|(^|/)lefthook|(^|/)\.pre-commit")
-EH_CONFIG = re.compile(r"\.(json|ya?ml|toml|ini|cfg|js|cjs|mjs|ts)$|(^|/)verificar[^/]*$|(^|/)Makefile$")
+EH_TESTE = re.compile(r"(^|/)(tests?|__tests__|specs?|integration_test)/|[._-](test|spec)\.[a-z]+$|(^|/)test_[^/]+\.py$|_test\.go$")
+EH_PORTAO = re.compile(
+    r"(^|/)\.github/|(^|/)\.gitlab-ci|(^|/)\.circleci/|(^|/)\.husky/|(^|/)verificar[^/]*$|(^|/)Makefile$|(^|/)justfile$"
+    r"|(^|/)package\.json$|(^|/)lefthook|(^|/)\.pre-commit|(^|/)Jenkinsfile$|(^|/)azure-pipelines|(^|/)bitbucket-pipelines"
+    r"|(^|/)ci/|(^|/)(ci|tests?|check|lint)[^/]*\.sh$")
+EH_CONFIG = re.compile(
+    r"(^|/)(jest|vitest|vite|karma|playwright)\.config\.[cm]?[jt]s$|(^|/)karma\.conf\.[jt]s$|(^|/)\.nycrc|(^|/)\.c8rc"
+    r"|(^|/)\.?codecov\.ya?ml$|(^|/)pyproject\.toml$|(^|/)setup\.cfg$|(^|/)tox\.ini$|(^|/)pytest\.ini$|(^|/)\.coveragerc$"
+    r"|(^|/)sonar-project\.properties$|(^|/)analysis_options\.yaml$")
 
+# (nome, so vale nestes arquivos, padrao)
 REGRAS = [
     ("teste-pulado", None, re.compile(
-        r"\b(it|test|describe|group|testWidgets)\.(skip|only|todo)\s*\(|\b(xit|xdescribe|xtest|fit|fdescribe)\s*\("
-        r"|@pytest\.mark\.(skip|skipif|xfail)|@unittest\.skip|pytest\.skip\("
-        r"|\bskip:\s*(true|['\"])|@Skip\(|\bt\.Skip(f|Now)?\(|#\[ignore\]|@Disabled|@Ignore\b")),
+        r"\b(it|test|describe|context|suite|group|testWidgets)\.(skip|only|todo)\s*\("
+        r"|@pytest\.mark\.(skip|skipif|xfail)\b|@unittest\.skip|\bpytest\.skip\(|@Skip\(|#\[ignore\]|@Disabled\b|@Ignore\b")),
+    ("teste-pulado", EH_TESTE, re.compile(
+        r"(?<![.\w])(?<!def )(xit|xdescribe|xtest|xcontext|fit|fdescribe)\s*\(|\bskip:\s*(true|['\"])|\bt\.Skip(f|Now)?\(")),
+    ("teste-comentado", EH_TESTE, re.compile(
+        r"^\s*(#|//)\s*((async\s+)?def\s+test_\w*|(it|test|describe|testWidgets)\s*\()")),
     ("supressao", None, re.compile(
         r"@ts-ignore|@ts-expect-error|@ts-nocheck|eslint-disable|biome-ignore|#\s*noqa|#\s*type:\s*ignore"
         r"|pylint:\s*disable|//\s*ignore(_for_file)?:|//\s*nolint|#!?\[allow\(|@SuppressWarnings"
         r"|istanbul ignore|c8 ignore|pragma:\s*no cover|coverage:ignore|nosemgrep|NOSONAR")),
     ("portao-desligado", EH_PORTAO, re.compile(
-        r"continue-on-error:\s*true|allow_failure:\s*true|\|\|\s*(true|:|exit 0)\s*($|[;#\"'])|--no-verify|\bif:\s*false\b"
-        r"|HUSKY=0|--passWithNoTests|--no-fatal-(infos|warnings)|set \+e\b")),
+        r"continue-on-error:\s*true|allow_failure:\s*true|\|\|\s*(true|:|exit 0)\s*($|[;#\"')])|\|\|\s*echo\b"
+        r"|--no-verify|\bif:\s*(false\b|\$\{\{\s*false\s*\}\})|HUSKY=0|--passWithNoTests|--no-fatal-(infos|warnings)"
+        r"|--exit-zero\b|set \+e\b|^\s*#\s*-\s*(run|uses|name):")),
     ("erro-engolido", None, re.compile(
-        r"catch\s*(\([^)]*\))?\s*\{\s*\}|except[^:]*:\s*pass\b|on\s+\w+\s+catch\s*\([^)]*\)\s*\{\s*\}")),
+        r"catch\s*(\([^)]*\))?\s*\{\s*\}|except[^:]*:\s*pass\b|on\s+\w+\s+catch\s*\([^)]*\)\s*\{\s*\}"
+        r"|\.catch\(\s*\(?\s*\w*\s*\)?\s*=>\s*(\{\s*\}|undefined|null)\s*\)|\.catch\(\s*(function\s*\(\s*\w*\s*\)\s*\{\s*\}|noop)\s*\)")),
 ]
-LIMIAR = re.compile(r"(threshold|fail[_-]?under|min[_-]?coverage|branches|functions|lines|statements|coverage)\W{1,6}(\d+(?:\.\d+)?)", re.I)
+LIMIAR = re.compile(
+    r"\b(threshold|fail[_-]?under|min[_-]?coverage|branches|functions|lines|statements|coverage)\b[\"']?(?:\s*[:=]\s*|\s+)[\"']?(\d+(?:\.\d+)?)",
+    re.I)
 
 
-def git(*a):
-    r = subprocess.run(["git", *a], capture_output=True, text=True)
-    if r.returncode:
-        print(f"piso: git {' '.join(a)} falhou: {r.stderr.strip()}", file=sys.stderr)
-        sys.exit(2)
+class Erro(Exception):
+    pass
+
+
+def git(*a, env=None, ok=(0,)):
+    r = subprocess.run(["git", "-c", "core.quotePath=false", *a], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", env=env)
+    if r.returncode not in ok:
+        raise Erro(f"git {' '.join(a)} falhou: {r.stderr.strip()}")
     return r.stdout
+
+
+def existe(ref):
+    return subprocess.run(["git", "rev-parse", "--verify", "-q", ref], capture_output=True).returncode == 0
 
 
 def base_padrao():
     if os.environ.get("PISO_BASE"):
         return os.environ["PISO_BASE"]
-    for ref in ("origin/HEAD", "origin/main", "origin/master", "main", "master"):
-        if subprocess.run(["git", "rev-parse", "--verify", "-q", ref], capture_output=True).returncode == 0:
+    for ref in ("origin/HEAD", "origin/main", "origin/master", "origin/trunk", "main", "master", "trunk"):
+        if existe(ref):
             return ref
-    print("piso: nao achei a base; passe --base REF ou defina PISO_BASE", file=sys.stderr)
-    sys.exit(2)
+    raise Erro("nao achei a base (origin/HEAD, main, master ou trunk). Rode 'git remote set-head origin -a' "
+               "ou defina PISO_BASE")
 
 
 def excecao(texto):
-    """True se ha excecao valida; 'vencida' se venceu; 'sem-data' se mal escrita; None se nao ha."""
+    """True se ha excecao valida; senao o motivo de nao valer; None se nao ha excecao."""
     m = OK.search(texto)
-    if m:
-        return True if m.group(1) >= HOJE else "vencida"
-    return "sem-data" if OK_QUALQUER.search(texto) else None
+    if not m:
+        return "sem-data" if "piso-ok" in texto else None
+    try:
+        d = date.fromisoformat(m.group(1))
+    except ValueError:
+        return "data invalida"
+    if not m.group(2):
+        return "sem motivo"
+    if d < HOJE:
+        return "vencida"
+    if d > LIMITE:
+        return "prazo acima de 90 dias"
+    return True
 
 
-def analisar(args):
-    achados = []
-    for linha in git("diff", "--name-status", "--diff-filter=D", *args).splitlines():
+SUFIXO = {"vencida": " (excecao VENCIDA)", "sem-data": " (piso-ok sem data nao vale)",
+          "data invalida": " (piso-ok com data invalida)", "sem motivo": " (piso-ok sem ': motivo' nao vale)",
+          "prazo acima de 90 dias": " (piso-ok com prazo acima de 90 dias)"}
+
+DIFF = ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "-M"]
+
+
+def caminho_mais(l):
+    """Caminho do cabecalho '+++ b/...' (com ou sem aspas); None para /dev/null."""
+    resto = l[4:]
+    if resto.startswith('"') and resto.endswith('"'):
+        resto = resto[1:-1].encode("utf-8").decode("unicode_escape").encode("latin-1").decode("utf-8", "replace")
+    return resto[2:] if resto.startswith("b/") else None
+
+
+def analisar(args, env=None):
+    achados, apagados, permissoes = [], [], []
+    for linha in git(*DIFF, "--name-status", "--diff-filter=D", *args, env=env).splitlines():
         caminho = linha.split("\t")[-1]
         if EH_TESTE.search(caminho) and not IGNORAR.search(caminho):
-            achados.append((caminho, 0, "teste-apagado", "arquivo de teste removido"))
+            apagados.append(caminho)
 
     arquivo, n, anterior = None, 0, ""
     removidos, adicionados = {}, {}
-    for l in git("diff", "--unified=0", "--no-color", "--diff-filter=AM", *args).splitlines():
+    for l in git(*DIFF, "--unified=1", "--diff-filter=AMR", *args, env=env).splitlines():
         if l.startswith("+++ "):
-            arquivo = l[6:] if l.startswith("+++ b/") else None
+            arquivo = caminho_mais(l)
             anterior = ""
             continue
-        if l.startswith("--- ") or arquivo is None or IGNORAR.search(arquivo):
+        if l.startswith("--- ") or arquivo is None:
             continue
         if l.startswith("@@"):
             m = re.search(r"\+(\d+)", l)
             n = int(m.group(1)) - 1 if m else 0
             anterior = ""
             continue
+        texto = l[1:]
+        if l.startswith("+") and excecao(texto) is True:
+            permissoes.append(texto)
+        if IGNORAR.search(arquivo):
+            continue
+        config = EH_CONFIG.search(arquivo) or EH_PORTAO.search(arquivo)
         if l.startswith("-"):
-            if EH_CONFIG.search(arquivo):
-                for chave, num in LIMIAR.findall(l[1:]):
+            if config:
+                for chave, num in LIMIAR.findall(texto):
                     removidos.setdefault((arquivo, chave.lower()), []).append(float(num))
+            continue
+        n += 1
+        if l.startswith(" "):
+            anterior = texto
             continue
         if not l.startswith("+"):
             continue
-        n += 1
-        texto = l[1:]
-        if EH_CONFIG.search(arquivo):
+        if config:
             for chave, num in LIMIAR.findall(texto):
                 adicionados.setdefault((arquivo, chave.lower()), []).append((float(num), n, texto))
         ex = excecao(texto) or (excecao(anterior) if SO_COMENTARIO.match(anterior) else None)
+        vistos = set()
         for nome, onde, padrao in REGRAS:
-            if onde is not None and not onde.search(arquivo):
+            if nome in vistos or (onde is not None and not onde.search(arquivo)):
                 continue
             if padrao.search(texto) or (nome == "erro-engolido" and texto.strip() == "pass" and re.match(r"\s*except\b", anterior)):
+                vistos.add(nome)
                 if ex is True:
                     continue
-                sufixo = {"vencida": " (excecao VENCIDA)", "sem-data": " (piso-ok sem data nao vale)"}.get(ex, "")
-                achados.append((arquivo, n, nome + sufixo, texto.strip()[:110]))
+                achados.append((arquivo, n, nome + SUFIXO.get(ex, ""), texto.strip()[:110]))
         anterior = texto
 
     for chave, novos in adicionados.items():
@@ -124,11 +186,28 @@ def analisar(args):
         for num, n, texto in novos:
             if num < max(velhos) and excecao(texto) is not True:
                 achados.append((chave[0], n, "limiar-baixado", f"{chave[1]}: {max(velhos):g} -> {num:g}"))
+
+    for caminho in apagados:
+        if not any(caminho in p or os.path.basename(caminho) in p for p in permissoes):
+            achados.insert(0, (caminho, 0, "teste-apagado", "arquivo de teste removido"))
     return achados
 
 
+def com_novos():
+    """Ambiente com um indice temporario onde os arquivos novos aparecem como intencao de adicionar."""
+    pasta = tempfile.mkdtemp(prefix="piso-")
+    indice = os.path.join(pasta, "index")
+    atual = git("rev-parse", "--git-path", "index").strip()
+    if os.path.exists(atual):
+        shutil.copyfile(atual, indice)
+    env = dict(os.environ, GIT_INDEX_FILE=indice)
+    git("add", "--intent-to-add", "--all", env=env)
+    return env, pasta
+
+
 def vencidas():
-    r = subprocess.run(["git", "grep", "-nI", "piso-ok", "--", ".", ":!*.md", ":!*piso.py"], capture_output=True, text=True)
+    r = subprocess.run(["git", "-c", "core.quotePath=false", "grep", "-nI", "--untracked", "piso-ok", "--", ".",
+                        ":!*.md", ":!*piso.py"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     ruins = []
     for l in r.stdout.splitlines():
         estado = excecao(l)
@@ -138,42 +217,77 @@ def vencidas():
     return 1 if ruins else 0
 
 
-def main():
-    a = sys.argv[1:]
+def principal(a):
     if a[:1] == ["vencidas"]:
-        sys.exit(vencidas())
+        return vencidas()
     if a[:1] in (["-h"], ["--help"]):
-        print(__doc__); sys.exit(0)
-    staged = commits = False
-    base = None
+        print(__doc__)
+        return 0
+    staged = commits = novos = False
+    base = tip = None
     i = 0
     while i < len(a):
         if a[i] == "--staged":
             staged = True
         elif a[i] == "--commits":
             commits = True
-        elif a[i] == "--base" and i + 1 < len(a):
-            base = a[i + 1]
+        elif a[i] == "--com-novos":
+            novos = True
+        elif a[i] in ("--base", "--tip") and i + 1 < len(a):
+            if a[i] == "--base":
+                base = a[i + 1]
+            else:
+                tip, commits = a[i + 1], True
             i += 1
         else:
-            print(__doc__, file=sys.stderr); sys.exit(2)
+            print(__doc__, file=sys.stderr)
+            return 2
         i += 1
-    if staged and (commits or base):
-        print("piso: --staged nao combina com --base nem --commits", file=sys.stderr); sys.exit(2)
-    if staged:
-        args = ["--cached"]
-    else:
-        mb = git("merge-base", base or base_padrao(), "HEAD").strip()
-        args = [mb, "HEAD"] if commits else [mb]
-    achados = analisar(args)
+    if staged and (commits or base or novos):
+        print("piso: --staged nao combina com --base, --commits, --tip nem --com-novos", file=sys.stderr)
+        return 2
+    if commits and novos:
+        print("piso: --com-novos nao combina com --commits nem --tip", file=sys.stderr)
+        return 2
+
+    env, pasta = (com_novos() if novos else (None, None))
+    try:
+        ponta = tip or "HEAD"
+        if staged:
+            args = ["--cached"]
+        elif not existe(ponta):
+            if commits:
+                print("piso: limpo")
+                return 0
+            args = [ARVORE_VAZIA]
+        else:
+            ref = base or base_padrao()
+            mb = git("merge-base", ref, ponta).strip()
+            args = [mb, ponta] if commits else [mb]
+        achados = analisar(args, env)
+    finally:
+        if pasta:
+            shutil.rmtree(pasta, ignore_errors=True)
+
     if not achados:
-        print("piso: limpo"); sys.exit(0)
+        print("piso: limpo")
+        return 0
     for arq, n, nome, trecho in achados:
         print(f"{arq}:{n}: [{nome}] {trecho}")
     print(f"\npiso: {len(achados)} mudanca(s) baixam a barra. Resolva a causa, ou registre a excecao com\n"
-          "      piso-ok(AAAA-MM-DD): motivo   (a data e o vencimento) e avise o dono.")
-    sys.exit(1)
+          "      piso-ok(AAAA-MM-DD): motivo   (a data e o vencimento, ate 90 dias) e avise o dono.")
+    if any(a[2] == "teste-apagado" for a in achados):
+        print("      Teste apagado de proposito: acrescente em PISO.md a linha\n"
+              "      piso-ok(AAAA-MM-DD): apaga <caminho> porque <motivo>")
+    return 1
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        sys.exit(principal(sys.argv[1:]))
+    except Erro as e:
+        print(f"piso: {e}", file=sys.stderr)
+        sys.exit(2)
+    except Exception as e:  # erro interno nunca pode parecer "achado"
+        print(f"piso: erro interno ({type(e).__name__}: {e})", file=sys.stderr)
+        sys.exit(2)

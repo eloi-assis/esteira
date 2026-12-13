@@ -20,13 +20,15 @@ O `piso.py` olha só as linhas que a mudança acrescenta e os arquivos que ela a
 
 | Achado | Exemplos |
 |---|---|
-| teste-pulado, teste-apagado | `.skip`, `.only`, `skip: true`, `@pytest.mark.skip`, arquivo de teste removido |
+| teste-pulado, teste-comentado, teste-apagado | `.skip`, `.only`, `xit(`, `@pytest.mark.skip`, `t.Skip`, `#[ignore]`, `# def test_`, arquivo de teste removido |
 | supressao | `@ts-ignore`, `eslint-disable`, `// ignore:`, `# noqa`, `# type: ignore` |
-| portao-desligado | `continue-on-error: true`, `\|\| true`, `--no-verify`, `--passWithNoTests` |
-| limiar-baixado | número de cobertura ou limite menor que o anterior |
-| erro-engolido | `catch {}` vazio, `except: pass` |
+| portao-desligado | `continue-on-error: true`, `\|\| true`, `\|\| echo`, `--exit-zero`, `if: ${{ false }}`, passo de CI comentado, `--no-verify` |
+| limiar-baixado | número de cobertura ou limite menor que o anterior, em configuração de teste ou de CI |
+| erro-engolido | `catch {}` vazio, `.catch(() => {})`, `except: pass` |
 
-Exceção legítima existe (biblioteca sem tipos, teste de plataforma indisponível). Marque na linha `piso-ok(AAAA-MM-DD): motivo`; a data é o vencimento, no máximo 90 dias. Vencida, o guarda volta a acusar. `python3 scripts/piso.py vencidas` lista as que passaram do prazo.
+Exceção legítima existe (biblioteca sem tipos, teste de plataforma indisponível). Marque `piso-ok(AAAA-MM-DD): motivo` na própria linha ou numa linha só de comentário logo acima. A data é o vencimento, no máximo 90 dias; sem `: motivo` não vale. Vencida, o guarda volta a acusar; `python3 scripts/piso.py vencidas` lista as vencidas e as mal escritas. Para apagar um teste de propósito, acrescente ao `PISO.md` a linha `piso-ok(AAAA-MM-DD): apaga <caminho> porque <motivo>`.
+
+Modos: sem opção compara o trabalho atual com a base (`$PISO_BASE`, `origin/HEAD`, `main`, `master`, `trunk`); `--com-novos` inclui arquivos ainda não adicionados; `--staged` para pre-commit; `--commits` ou `--tip REF` para pre-push. Saída 0 limpo, 1 achados, 2 erro.
 
 O guarda é uma rede de padrões de texto: pega o descuido e a pressa, não pega quem quer burlar (dá para enfraquecer um teste trocando a asserção). Por isso a revisão independente continua existindo para mudança sensível.
 
