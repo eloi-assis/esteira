@@ -192,5 +192,44 @@ test('piso-ok com prazo acima de 90 dias aparece', async ($, on) => {
   await $.session.start(inicio)
   await clock.settle()
 
-  expect(await faixa($)).toBe('esteira · verificar não rodou · piso limpo · 1 piso-ok com prazo acima de 90 d')
+  const ui = await montar($, 'mobile')
+  expect(await ler(ui)).toBe('esteira · verificar não rodou · piso limpo · 1 piso-ok com prazo acima de 90 d')
+  expect((await ui.find({ type: 'Text', text: 'prazo acima de 90 d' }))?.props.color).toBe('error')
+  await ui.unmount()
 })
+
+// Tom de cada parte: [saida do estado.sh, verificar (undefined: nao rodou), texto da parte, cor esperada ou 'apagado']
+const TONS: [string, boolean | undefined, string, string][] = [
+  ['top=/proj\npiso=limpo\n', undefined, 'verificar não rodou', 'apagado'],
+  ['top=/proj\npiso=limpo\n', true, 'verificar ✓', 'success'],
+  ['top=/proj\npiso=limpo\n', false, 'verificar ✗', 'error'],
+  ['top=/proj\npiso=limpo\n', undefined, 'piso limpo', 'success'],
+  ['top=/proj\npiso=1\n', undefined, 'piso: 1 achado', 'error'],
+  ['top=/proj\npiso=erro\n', undefined, 'piso não rodou', 'warning'],
+  ['top=/proj\npiso=ausente\n', undefined, 'sem piso.py', 'warning'],
+  ['top=/proj\npiso=limpo\ndatas=2026-12-13\n', undefined, 'piso-ok vence hoje', 'warning'],
+  ['top=/proj\npiso=limpo\ndatas=2026-12-20\n', undefined, 'piso-ok vence em 7 d', 'warning'],
+  ['top=/proj\npiso=limpo\ndatas=2026-12-21\n', undefined, 'piso-ok vence em 8 d', 'apagado'],
+]
+
+for (const [saida, verificou, parte, cor] of TONS) {
+  test(`tom de "${parte}": ${cor}`, async ($, on) => {
+    const { clock } = mundo(on, saida)
+    await $.session.start(inicio)
+    await clock.settle()
+    if (verificou !== undefined) {
+      await $.tool.call({ tool: 'Bash', command: verificou ? './verificar' : './verificar # FALHA' })
+      await clock.advance(60 * 1000)
+    }
+    const ui = await montar($, 'mobile')
+    const el = await ui.find({ type: 'Text', text: parte })
+    await ui.unmount()
+    expect(el).toBeDefined()
+    if (cor === 'apagado') {
+      expect(el?.props.color).toBeUndefined()
+      expect(el?.props.dimColor).toBe(true)
+    } else {
+      expect(el?.props.color).toBe(cor)
+    }
+  })
+}

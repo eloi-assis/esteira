@@ -84,7 +84,7 @@ function parteExcecoes(datas: string[], agora: number): Parte | undefined {
   const vencidas = dias.filter(n => n < 0).length
   if (vencidas) return { texto: `${vencidas} piso-ok vencida${vencidas > 1 ? 's' : ''}`, tom: 'ruim' }
   const longas = dias.filter(n => n > 90).length // o piso recusa prazo acima de 90 dias
-  if (longas) return { texto: `${longas} piso-ok com prazo acima de 90 d`, tom: 'alerta' }
+  if (longas) return { texto: `${longas} piso-ok com prazo acima de 90 d`, tom: 'ruim' } // nao vale, como a vencida
   const proxima = Math.min(...dias)
   if (proxima > 30) return undefined
   const texto = proxima === 0 ? 'piso-ok vence hoje' : `piso-ok vence em ${proxima} d`

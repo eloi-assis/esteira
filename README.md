@@ -37,7 +37,7 @@ Limites:
 
 - É guarda-corpo contra deslize, não barreira: `/usr/bin/git commit` passa por fora.
 - Ligado no meio de uma sessão, a guarda vale a partir da próxima sessão; a faixa vale na hora. Se o PATH da sessão não puder ser mudado, o mod põe o PATH na frente dos comandos que mencionam git e commit/push.
-- Custo: cerca de 5 a 10 ms por chamada de git. O piso roda só em commit e push, e a faixa recalcula 10 s depois da última mudança.
+- Custo: cerca de 5 a 10 ms por chamada de git. O piso roda em commit e push e também a cada recálculo da faixa: no início da sessão e 10 s depois da última mudança (edição de arquivo ou comando que não seja só leitura), com limite de 60 s por recálculo.
 - Módulos de hooks em plugins instalados ainda estão em liberação gradual no Claude Code: onde não estiverem ligados, o plugin funciona só como skill.
 
 ## Testes

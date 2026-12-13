@@ -1,4 +1,4 @@
-# Estado da esteira para a linha de status. Uso: bash estado.sh  (no diretorio do projeto)
+# Estado da esteira para a faixa do mod. Uso: bash estado.sh  (no diretorio do projeto)
 # Imprime chave=valor; nada quando o diretorio nao e um projeto que adotou a esteira.
 top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 [ -f "$top/PISO.md" ] || [ -f "$top/verificar" ] || exit 0
