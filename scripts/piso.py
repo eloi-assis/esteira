@@ -3,7 +3,7 @@
 
   piso.py                 compara o trabalho atual (arquivos rastreados) com a base
   piso.py --com-novos     idem, incluindo arquivos novos ainda nao adicionados
-  piso.py --base REF      usa outra base (padrao: $PISO_BASE, origin/HEAD, main, master, trunk)
+  piso.py --base REF      usa outra base (padrao: $PISO_BASE, origin/$GITHUB_BASE_REF, origin/HEAD, main, master, trunk)
   piso.py --staged        olha so o que esta no stage (para pre-commit)
   piso.py --commits       so o que ja foi commitado desde a base (para pre-push)
   piso.py --tip REF       como --commits, mas olhando REF em vez de HEAD
@@ -30,12 +30,23 @@ ARVORE_VAZIA = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 OK = re.compile(r"piso-ok\(([^)]*)\)(:\s*\S)?")
 SO_COMENTARIO = re.compile(r"\s*(#|//|--\s|<!--|/\*|\*\s|\*$)")
 
-IGNORAR = re.compile(r"(\.md|\.mdx|\.lock|-lock\.json|\.snap|\.svg)$|(^|/)piso\.py$|(^|/)(node_modules|vendor|dist|build)/")
+IGNORAR = re.compile(r"(\.md|\.mdx|\.lock|-lock\.json|\.snap|\.svg|\.map|\.min\.(js|css))$|(^|/)piso\.py$|(^|/)(node_modules|vendor|dist|build)/")
 EH_TESTE = re.compile(r"(^|/)(tests?|__tests__|specs?|integration_test)/|[._-](test|spec|cy)\.[a-z]+$|(^|/)test_[^/]+\.py$|_test\.go$")
 # nome que o executor de testes coleta (pasta de testes sozinha nao basta)
-NOME_TESTE = re.compile(r"[._-](test|spec|cy)\.[a-z]+$|(^|/)test_[^/]+\.py$|_test\.(go|py)$|(Tests?|IT|Spec)\.(java|kt|scala|cs|swift|groovy)$")
-# executores que usam xit/fit/xdescribe (Jasmine, Jest, Mocha, RSpec)
-EH_TESTE_XIT = re.compile(r"\.([cm]?[jt]sx?|rb|coffee)$")
+CODIGO = r"([cm]?[jt]sx?|[cm]?ts|py|go|rb|java|kts?|scala|cs|swift|groovy|php|rs|dart|exs?|c|cc|cpp|hpp|h|m|mm|lua|vue|svelte|coffee|fs)"
+NOME_TESTE = re.compile(r"[._-](test|spec|cy)\." + CODIGO + r"$|(^|/)test_[^/]+\.py$|_test\.(go|py|rb|exs?)$"
+                        r"|(Tests?|IT|Spec)\.(java|kt|scala|cs|swift|groovy)$")
+
+
+class TesteXit:
+    """Arquivo de teste de executor que usa xit/fit/xdescribe (Jasmine, Jest, Mocha, RSpec)."""
+    EXT = re.compile(r"\.([cm]?[jt]sx?|rb|coffee)$")
+
+    def search(self, caminho):
+        return EH_TESTE.search(caminho) and self.EXT.search(caminho)
+
+
+EH_TESTE_XIT = TesteXit()
 EH_PORTAO = re.compile(
     r"(^|/)\.github/|(^|/)\.gitlab-ci|(^|/)\.circleci/|(^|/)\.husky/|(^|/)verificar[^/]*$|(^|/)Makefile$|(^|/)justfile$"
     r"|(^|/)package\.json$|(^|/)lefthook|(^|/)\.pre-commit|(^|/)Jenkinsfile$|(^|/)azure-pipelines|(^|/)bitbucket-pipelines"
@@ -48,11 +59,12 @@ EH_CONFIG = re.compile(
 # (nome, so vale nestes arquivos, padrao)
 REGRAS = [
     ("teste-pulado", None, re.compile(
-        r"(?<![.\w$])(it|test|describe|context|suite|group|testWidgets)\.(skip|only|todo|fixme|skipIf|failing)\b"
+        r"(?<![.\w$])(it|test|describe|context|suite|group|testWidgets)\.(skip|only|todo|fixme|skipIf|failing)\s*[(.]"
         r"|\bpytest\.mark\.(skip|skipif|xfail)\b|@unittest\.(skip|expectedFailure)|\bpytest\.(skip|xfail)\(|\bself\.skipTest\("
-        r"|@Skip\(|#\[ignore\b|@Disabled\b|@Ignore\b|\[(Fact|Theory)\([^)]*\bSkip\s*=|[\[,]\s*Ignore\s*[(\]]"
+        r"|@Skip\(|#\[ignore\b|@Disabled\b|@Ignore\b|\[(Fact|Theory)\([^)]*\bSkip\s*="
         r"|\bXCTSkip\(|markTest(Skipped|Incomplete)\(|@tag\s+:skip\b")),
-    ("teste-pulado", EH_TESTE, re.compile(r"\bskip:\s*(true|['\"])|\bt\.Skip(f|Now)?\(|\bthis\.skip\(\)")),
+    ("teste-pulado", EH_TESTE, re.compile(r"\bskip:\s*(true|['\"])|\bt\.Skip(f|Now)?\(|\bthis\.skip\(\)|[\[,]\s*Ignore\s*[(\]]")),
+    ("teste-pulado", EH_CONFIG, re.compile(r"--deselect\b|\s-k\s+['\"]?not\s")),
     ("teste-pulado", EH_TESTE_XIT, re.compile(r"(?<![.\w$])(?<!def )(xit|xdescribe|xtest|xcontext|xspecify|fit|fdescribe|fcontext)(\s*\(|\s+['\"])")),
     ("teste-comentado", EH_TESTE, re.compile(
         r"^\s*(#|//|/\*+|\*)\s*((async\s+)?def\s+test_\w*|(it|test|describe|testWidgets)\s*\(\s*['\"`]"
@@ -72,8 +84,8 @@ REGRAS = [
         r"|\.catch\(\s*\(?\s*\w*\s*\)?\s*=>\s*(\{\s*\}|undefined|null)\s*\)|\.catch\(\s*(function\s*\(\s*\w*\s*\)\s*\{\s*\}|noop)\s*\)")),
 ]
 LIMIAR = re.compile(
-    r"(\bthreshold|\bfail[_-]?under|\bmin[_-]?coverage|\bcoverage|(?<![-\w])branches|(?<![-\w])functions"
-    r"|(?<![-\w])lines|(?<![-\w])statements)\b[\"']?(?:\s*[:=]\s*|\s+)[\"']?(\d+(?:\.\d+)?)",
+    r"(\bthreshold|\bfail[_-]?under|\bmin[_-]?coverage|\bcoverage|(?<!\w)(?<!\w-)branches|(?<!\w)(?<!\w-)functions"
+    r"|(?<!\w)(?<!\w-)lines|(?<!\w)(?<!\w-)statements)\b[\"']?(?:\s*[:=]\s*|\s+)[\"']?(\d+(?:\.\d+)?)",
     re.I)
 
 
@@ -93,12 +105,17 @@ def existe(ref):
     return subprocess.run(["git", "rev-parse", "--verify", "-q", ref], capture_output=True).returncode == 0
 
 
-def base_padrao():
+def base_padrao(ponta="HEAD", commits=False):
+    """A branch principal; no CI de pull request, a base dele. Para --commits/--tip sem principal conhecida,
+    o upstream da ponta (o que ainda nao foi enviado), ou None: tudo o que a ponta tem e novo."""
     if os.environ.get("PISO_BASE"):
         return os.environ["PISO_BASE"]
-    for ref in ("origin/HEAD", "origin/main", "origin/master", "origin/trunk", "main", "master", "trunk"):
+    candidatos = ["origin/" + os.environ["GITHUB_BASE_REF"]] if os.environ.get("GITHUB_BASE_REF") else []
+    for ref in candidatos + ["origin/HEAD", "origin/main", "origin/master", "origin/trunk", "main", "master", "trunk"]:
         if existe(ref):
             return ref
+    if commits:
+        return f"{ponta}@{{upstream}}" if existe(f"{ponta}@{{upstream}}") else None
     raise Erro("nao achei a base (origin/HEAD, main, master ou trunk). Rode 'git remote set-head origin -a' "
                "ou defina PISO_BASE")
 
@@ -147,10 +164,11 @@ def caminho_mais(l):
 
 
 def continua_teste(velho, novo):
-    """Renomeacao que mantem o arquivo na suite: mesma extensao, ainda em lugar e com nome de teste."""
-    if os.path.splitext(velho)[1] != os.path.splitext(novo)[1] or not EH_TESTE.search(novo):
-        return False
-    return not NOME_TESTE.search(velho) or bool(NOME_TESTE.search(novo))
+    """Renomeacao que mantem o arquivo na suite: o nome novo ainda e de teste (a.test.js -> a.test.ts vale);
+    se o velho so contava pela pasta de testes, exige a mesma extensao e ainda numa pasta de testes."""
+    if NOME_TESTE.search(velho):
+        return bool(NOME_TESTE.search(novo))
+    return os.path.splitext(velho)[1] == os.path.splitext(novo)[1] and bool(EH_TESTE.search(novo))
 
 
 def analisar(args, env=None):
@@ -174,7 +192,8 @@ def analisar(args, env=None):
     arquivo, n, anterior = None, 0, ""
     removidos, adicionados = {}, {}
     bloco = None   # catch ou except aberto (ver engolido)
-    for l in git(*DIFF, "--unified=1", "--diff-filter=AMR", *args, env=env).splitlines():
+    # contexto largo para achar o except/catch acima de uma linha mudada; contexto nao passa pelas regras
+    for l in git(*DIFF, "--unified=6", "--diff-filter=AMR", *args, env=env).splitlines():
         if l.startswith("+++ "):
             arquivo = caminho_mais(l)
             anterior, bloco = "", None
@@ -328,7 +347,7 @@ def principal(a):
     env, pasta = (com_novos() if novos else (None, None))
     try:
         ponta = tip or "HEAD"
-        if tip and not existe(tip):
+        if tip and tip != "HEAD" and not existe(tip):
             raise Erro(f"--tip {tip}: essa referencia nao existe")
         if staged:
             args = ["--cached"]
@@ -338,11 +357,11 @@ def principal(a):
                 return 0
             args = [ARVORE_VAZIA]
         else:
-            ref = base or base_padrao()
-            if not existe(ref):
+            ref = base or base_padrao(ponta, commits)
+            if ref is not None and not existe(ref):
                 raise Erro(f"a base {ref} nao existe")
-            # sem ancestral comum (branch orfa): tudo o que a ponta tem conta como novo
-            mb = git("merge-base", ref, ponta, ok=(0, 1)).strip() or ARVORE_VAZIA
+            # sem base ou sem ancestral comum (branch orfa): tudo o que a ponta tem conta como novo
+            mb = (git("merge-base", ref, ponta, ok=(0, 1)).strip() if ref else "") or ARVORE_VAZIA
             args = [mb, ponta] if commits else [mb]
         achados = analisar(args, env)
     finally:
