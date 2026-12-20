@@ -23,7 +23,8 @@ Instalado como plugin, a esteira traz também um mod (`hooks/`, `shell/` e `type
 
 **Guarda de commit e push.** Um `git` próprio entra na frente do PATH dos comandos do modelo e repassa tudo ao git de verdade, menos `commit` e `push`:
 
-- recusa commit direto na branch principal e push para ela (a primeira publicação num remoto vazio passa);
+- recusa commit direto na branch principal e push para ela (a primeira publicação num remoto vazio passa); uma linha `Branch protegida: <nome>` ou `Branch protegida: nenhuma` no `PISO.md` troca qual branch é protegida;
+- ramos `wip/*` guardam trabalho em andamento: commit e push neles não rodam o piso (veja `scripts/guardar.sh`);
 - antes do commit, roda `scripts/piso.py --staged` sobre exatamente o que o commit vai gravar (`-a`, `-i` e caminhos incluídos);
 - antes do push, roda o piso em cada branch enviada (`--tip`), inclusive em `--all`; recusa `--mirror` e refspec com curinga;
 - apelidos contam (`git ci`, encadeados); apelido de shell (`!git commit ...`) é recusado, porque roda fora da guarda;
@@ -42,4 +43,4 @@ Limites:
 
 ## Testes
 
-`testes/piso.sh` cobre o `scripts/piso.py`, `testes/wrapper.sh` cobre a guarda (`shell/bin/git`) e `claude plugin test .` cobre o módulo de hooks, com a faixa desenhada em cada tela, celular incluso. As duas baterias em shell precisam de bash, python3, git e do `date` do GNU.
+`testes/piso.sh` cobre o `scripts/piso.py`, `testes/wrapper.sh` cobre a guarda (`shell/bin/git`) e o `scripts/guardar.sh` e `claude plugin test .` cobre o módulo de hooks, com a faixa desenhada em cada tela, celular incluso. As duas baterias em shell precisam de bash, python3, git e do `date` do GNU.

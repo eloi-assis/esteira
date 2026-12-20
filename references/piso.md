@@ -12,6 +12,8 @@ Instrução em texto é conselho; o modelo cumpre quase sempre, e "quase" não s
 6. **Prove que o portão fecha.** Para cada linha do `PISO.md`, introduza uma violação de propósito, veja o `./verificar` falhar, desfaça, veja passar. Portão que nunca foi visto fechando conta como inexistente. Cole as duas saídas na resposta.
 7. Bloco `## Esteira` no `CLAUDE.md` do projeto: como rodar o `./verificar`, onde ficam `PISO.md` e `docs/combinados/`. Três linhas, só ponteiros.
 
+A guarda de commit e push do plugin protege a branch principal do remoto. Se o dono decidir outra coisa (trabalhar direto na principal, ou proteger outra branch), grave a decisão no `PISO.md` numa linha própria, `Branch protegida: <nome>` ou `Branch protegida: nenhuma`, em vez de escolher entre a guarda e a instrução do dono.
+
 Projeto herdado com muita violação: não tente zerar. Grave o número de hoje no `PISO.md` como teto e faça o `./verificar` falhar só se piorar (catraca). Apertar é silencioso; afrouxar é barulhento.
 
 ## As cinco saídas fáceis

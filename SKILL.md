@@ -40,7 +40,7 @@ Só três coisas, criadas quando fizerem falta:
 - `docs/combinados/<tema>.md`: o combinado de cada funcionalidade (`references/produto.md`).
 - Um bloco `## Esteira` no `CLAUDE.md` do projeto com os comandos reais e ponteiros para os dois acima.
 
-Não grave planos, listas de tarefas ou resumos de sessão no repositório. O histórico do git e o combinado bastam para retomar.
+Não grave planos, listas de tarefas ou resumos de sessão no repositório. Trabalho em andamento vai para `wip/<ramo>` com `scripts/guardar.sh` ao fim de cada fase: guardar não é entregar (`references/construir.md`).
 
 ## Resposta final
 

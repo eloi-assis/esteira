@@ -205,4 +205,41 @@ echo 'import os  # noqa' > src/b.py; $G add src/b.py
 out=$(PATH="$W/outra/bin:$BIN:$PATH" timeout 20 git commit -qm duas 2>&1); rc=$?
 total=$((total+1)); { [ $rc = 1 ] && grep -q 'recusado pelo piso' <<<"$out"; } || { falhas=$((falhas+1)); echo "FALHA: duas guardas, ordem 2 (rc=$rc)"; echo "$out" | head -3; }
 
+# trabalho em andamento: ramo wip/* nao roda o piso; a branch protegida continua protegida
+novo wip1; $G switch -qc wip/feat; echo 'import os  # noqa' > src/b.py; $G add src/b.py
+roda 0 - "commit em wip/ nao roda o piso" git commit -qm "wip: meio"
+roda 0 - "push de wip/ nao roda o piso" git push -q origin wip/feat
+roda 1 'push direto na main recusado' "wip/ para a main continua recusado" git push -q origin wip/feat:main
+$G switch -q feat
+roda 0 - "push de feat para um wip/ no remoto nao roda o piso" git push -q origin feat:wip/outro
+roda 1 'recusado pelo piso' "o mesmo conteudo fora de wip/ e recusado" git push -q origin wip/feat:feat
+echo 'def g(): return 2' >> src/a.py; $G commit -qam limpo
+roda 0 - "--all pula o wip/ e confere o resto" git push -q --all origin
+
+# branch protegida declarada no PISO.md
+novo prot1; $G switch -q main; printf '# piso\n\nBranch protegida: nenhuma\n' > PISO.md; $G add PISO.md
+roda 0 - "Branch protegida: nenhuma libera commit na main" git commit -qm declara
+roda 0 - "e push na main, com o piso conferindo" git push -q origin main
+echo 'import os  # noqa' > src/c.py; $G add src/c.py
+roda 1 'recusado pelo piso' "o piso continua valendo na main liberada" git commit -qm x
+$G reset -q --hard; $G clean -qfd
+printf '# piso\n\n- **Branch protegida:** `develop`\n' > PISO.md; $G commit -qam develop
+$G switch -qc develop
+roda 1 'commit direto na develop recusado' "a branch declarada fica protegida" git commit -qm x --allow-empty
+
+# guardar.sh: copia de seguranca sem mexer na pasta, no indice nem no ramo
+GUARDAR=$RAIZ/scripts/guardar.sh
+novo guard1; echo 'def g(): return 2' >> src/a.py; echo novo > solto.txt; $G add src/a.py; echo 'mais' >> src/a.py
+antes=$($G status --porcelain; $G rev-parse HEAD; $G diff --cached | md5sum)
+roda 0 'wip/feat em' "guardar envia wip/feat" bash "$GUARDAR"
+depois=$($G status --porcelain; $G rev-parse HEAD; $G diff --cached | md5sum)
+total=$((total+1)); [ "$antes" = "$depois" ] || { falhas=$((falhas+1)); echo "FALHA: guardar mexeu na pasta ou no indice"; }
+total=$((total+1)); { $G -C ../guard1.git show wip/feat:solto.txt | grep -q novo && $G -C ../guard1.git show wip/feat:src/a.py | grep -q mais; } || { falhas=$((falhas+1)); echo "FALHA: wip/feat nao tem o estado da pasta"; }
+roda 0 'nada novo' "guardar sem mudanca nao grava de novo" bash "$GUARDAR"
+# conteiner novo: clona, muda e guarda continuando do wip/ do remoto
+$G push -q origin feat; cd "$W" && $G clone -q -b feat guard1.git guard1b 2>/dev/null && cd guard1b
+echo 'outra' >> src/a.py
+roda 0 'wip/feat em' "guardar em clone novo continua o wip/ do remoto" bash "$GUARDAR"
+total=$((total+1)); $G -C ../guard1.git merge-base --is-ancestor "$($G -C ../guard1.git rev-parse wip/feat~1)" wip/feat && [ "$($G -C ../guard1.git rev-list --count wip/feat)" -ge 3 ] || { falhas=$((falhas+1)); echo "FALHA: wip/ nao continuou do anterior"; }
+
 echo "wrapper.sh: $((total-falhas))/$total ok"; rm -rf "$W"; [ $falhas = 0 ]

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Guarda da esteira. Fica na frente do PATH dos comandos do modelo e repassa tudo ao git de verdade,
 # menos commit e push em projeto que adotou a esteira (PISO.md ou verificar na raiz). Nesses:
-#   - recusa commit e push direto na branch principal;
+#   - recusa commit e push direto na branch protegida (a principal, ou a que o PISO.md declarar);
+#   - ramo wip/* guarda trabalho em andamento: commit e push nele nao rodam o piso;
 #   - roda o piso (scripts/piso.py) antes, e recusa se ele achar algo.
 # Nao e barreira de seguranca: "command -p git" ou o caminho absoluto passam por fora.
 
@@ -121,6 +122,13 @@ fi
 [ -n "$principal" ] || principal=main   # sem principal conhecida, o piso compara o push com o upstream
 branch=$(g symbolic-ref -q --short HEAD 2>/dev/null)
 
+# branch protegida: a principal, salvo linha "Branch protegida: <nome>" (ou "nenhuma") no PISO.md
+protegida=$principal
+declarada=$(sed -n 's/^[[:space:]*>|-]*Branch protegida[*]*:[*[:space:]`]*\([^[:space:]*|`]*\).*/\1/Ip' "$top/PISO.md" 2>/dev/null | head -1)
+case "$declarada" in "") ;; nenhuma|Nenhuma|NENHUMA) protegida="" ;; *) protegida=$declarada ;; esac
+eh_protegida() { [ -n "$protegida" ] && [ "$1" = "$protegida" ]; }
+eh_wip() { case "$1" in wip/*|refs/heads/wip/*) return 0 ;; esac; return 1; }
+
 base=""
 if tem "refs/remotes/origin/$principal"; then base="origin/$principal"
 elif tem "refs/heads/$principal"; then base=$principal; fi
@@ -147,10 +155,12 @@ rodar_piso() {
 }
 
 if [ "$sub" = commit ]; then
-  if [ "$branch" = "$principal" ] && tem HEAD; then
-    aviso "commit direto na $principal recusado. Crie uma branch (git switch -c <nome>) e leve a mudanca por pull request."
+  if eh_protegida "$branch" && tem HEAD; then
+    aviso "commit direto na $protegida recusado. Crie uma branch (git switch -c <nome>) e leve a mudanca por pull request."
     exit 1
   fi
+  # trabalho em andamento nao e entrega: a porta e o piso valem no pull request e na branch protegida
+  eh_wip "$branch" && exec "$real" "$@"
   # merge, revert e cherry-pick trazem mudancas ja revisadas; o push confere o resultado contra a base
   for f in MERGE_HEAD REVERT_HEAD CHERRY_PICK_HEAD; do tem "$f" && exec "$real" "$@"; done
   devolve_indice() { if [ -n "$tinha_idx" ]; then export GIT_INDEX_FILE=$idx_usuario; else unset GIT_INDEX_FILE; fi; }
@@ -239,16 +249,16 @@ done
 [ -n "$remoto" ] || remoto=origin
 
 remoto_sem_principal() {
-  tem "refs/remotes/$remoto/$principal" && return 1
-  [ -z "$(g ls-remote --heads "$remoto" "$principal" 2>/dev/null)" ]
+  tem "refs/remotes/$remoto/$protegida" && return 1
+  [ -z "$(g ls-remote --heads "$remoto" "$protegida" 2>/dev/null)" ]
 }
 
 recusar_principal() {
   if remoto_sem_principal; then
-    aviso "primeira publicacao da $principal em $remoto: liberada (o remoto ainda nao tem a $principal)."
+    aviso "primeira publicacao da $protegida em $remoto: liberada (o remoto ainda nao tem a $protegida)."
     return 0
   fi
-  aviso "push direto na $principal recusado. Envie uma branch e abra pull request; a $principal so recebe com o CI verde."
+  aviso "push direto na $protegida recusado. Envie uma branch e abra pull request; a $protegida so recebe com o CI verde."
   exit 1
 }
 
@@ -258,9 +268,9 @@ if [ $espelho = 1 ]; then
   exit 1
 elif [ $todos = 1 ]; then
   while IFS= read -r b; do
-    if [ "$b" = "$principal" ]; then
+    if eh_protegida "$b"; then
       [ "$(g rev-parse "refs/heads/$b")" = "$(g rev-parse -q --verify "refs/remotes/$remoto/$b")" ] || recusar_principal
-    else
+    elif ! eh_wip "$b"; then
       pontas+=("refs/heads/$b")
     fi
   done < <(g for-each-ref --format='%(refname:short)' refs/heads)
@@ -268,8 +278,8 @@ elif [ ${#refspecs[@]} = 0 ]; then
   if [ $so_tags = 0 ] && [ $apagar = 0 ]; then
     destino=$(g rev-parse --abbrev-ref --symbolic-full-name "@{push}" 2>/dev/null); destino=${destino#*/}
     [ -n "$destino" ] || destino=$branch
-    [ "$destino" = "$principal" ] && recusar_principal
-    [ -n "$branch" ] && pontas+=(HEAD)
+    eh_protegida "$destino" && recusar_principal
+    [ -n "$branch" ] && ! eh_wip "$destino" && pontas+=(HEAD)
   fi
 else
   for r in "${refspecs[@]}"; do
@@ -284,12 +294,13 @@ else
     [ "$dest" = @ ] || [ "$dest" = HEAD ] && dest=$branch
     dest=${dest#refs/heads/}
     if [ $apagar = 1 ] || [ -z "$orig" ]; then
-      [ "${dest:-$orig}" = "$principal" ] && { aviso "apagar a $principal no remoto recusado."; exit 1; }
+      eh_protegida "${dest:-$orig}" && { aviso "apagar a $protegida no remoto recusado."; exit 1; }
       continue
     fi
     case "$orig" in refs/tags/*) continue ;; esac
     if ! tem "refs/heads/$orig" && tem "refs/tags/$orig" && [ "$orig" != HEAD ]; then continue; fi
-    [ "$dest" = "$principal" ] && recusar_principal
+    eh_protegida "$dest" && recusar_principal
+    eh_wip "$dest" && continue
     pontas+=("$orig")
   done
 fi

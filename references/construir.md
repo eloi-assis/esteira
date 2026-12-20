@@ -21,6 +21,14 @@ Refatoração não faz parte do ciclo; faça depois, com tudo verde, em commits 
 
 Quando o caminho de teste é caro demais para o risco (ajuste visual, script descartável), não escreva teste ruim só para cumprir: verifique na superfície real e diga isso na resposta.
 
+## Guardar não é entregar
+
+Em contêiner descartável só sobrevive o que foi para o remoto. Ao fim de cada fase (combinado, plano, cada fatia, revisão), e a cada poucos minutos em trabalho longo, rode `scripts/guardar.sh` (cópia no projeto, ou a desta skill). Ele grava o estado da pasta num commit de `wip/<ramo>` e envia, sem mexer na pasta, no índice nem no ramo em uso; pode rodar com agentes ainda editando. Leva os arquivos novos que o `.gitignore` não exclui: confira que segredos estão nele.
+
+O `wip/` é cópia de segurança, não entrega. Commit e push nele não rodam o piso, e ele nunca vira pull request nem vai para a branch protegida. A porta e o piso valem no ramo de trabalho, como sempre.
+
+**Retomada.** Em sessão nova, antes de começar: `git fetch origin 'refs/heads/wip/*:refs/remotes/origin/wip/*'`. Se houver `origin/wip/<ramo>` à frente do ramo, traga os arquivos com `git restore --source=origin/wip/<ramo> --worktree -- .` (o ramo continua limpo) e diga ao dono de onde retomou e o que pode ter se perdido depois da última cópia.
+
 ## Refatoração
 
 Fixe o comportamento antes de mexer: um teste de caracterização ou uma comparação saída-antiga contra saída-nova. Checagem de tipo e lint não fixam comportamento. Sem camada de compatibilidade: migre quem chama e apague o antigo. Se no fim o código não ficou mais fácil de ler em algum ponto, reverta.

@@ -2,6 +2,7 @@
 
 O que este projeto exige e o que faz cumprir. Regra sem mecanismo não entra na tabela; vai para "Padrões".
 Apertar é livre. Afrouxar pede o sim do dono e fica registrado em "Exceções".
+<!-- Se a branch protegida não for a principal do remoto, escreva numa linha: Branch protegida: <nome> (ou: nenhuma) -->
 
 | Regra | O que faz cumprir | Hoje | Portão visto fechando em |
 |---|---|---|---|
