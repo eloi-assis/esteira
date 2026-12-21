@@ -242,4 +242,22 @@ echo 'outra' >> src/a.py
 roda 0 'wip/feat em' "guardar em clone novo continua o wip/ do remoto" bash "$GUARDAR"
 total=$((total+1)); $G -C ../guard1.git merge-base --is-ancestor "$($G -C ../guard1.git rev-parse wip/feat~1)" wip/feat && [ "$($G -C ../guard1.git rev-list --count wip/feat)" -ge 3 ] || { falhas=$((falhas+1)); echo "FALHA: wip/ nao continuou do anterior"; }
 
+# git falso antes da guarda, que chama de volta o "git de verdade" que achou (a propria guarda): sem laco (#3)
+novo laco1; mkdir -p "$W/falso/bin"
+cat > "$W/falso/bin/git" <<'FALSO'
+#!/usr/bin/env bash
+for a in "$@"; do [ "$a" = diff ] && { echo "diff quebrado" >&2; exit 128; }; done
+exec "$TV_GIT" "$@"
+FALSO
+chmod +x "$W/falso/bin/git"
+cab=$($G rev-parse HEAD)
+out=$(PATH="$W/falso/bin:$CAM" TV_GIT="$BIN/git" timeout 20 git cat-file -e "$cab^{commit}" 2>&1); rc=$?
+total=$((total+1)); [ $rc = 0 ] || { falhas=$((falhas+1)); echo "FALHA: git falso antes da guarda (rc=$rc)"; echo "$out" | head -3; }
+out=$(PATH="$W/falso/bin:$CAM" TV_GIT="$BIN/git" timeout 20 git diff 2>&1); rc=$?
+total=$((total+1)); { [ $rc = 128 ] && grep -q 'diff quebrado' <<<"$out"; } || { falhas=$((falhas+1)); echo "FALHA: o git falso deixou de agir (rc=$rc)"; }
+# guarda e git falso que se chamam pelo PATH inteiro (guarda chamada por caminho, fora do PATH): o corte de laco para
+out=$(PATH="$W/falso/bin:$PATH" TV_GIT="$BIN/git" timeout 20 "$BIN/git" status 2>&1); rc=$?
+total=$((total+1)); { [ $rc = 126 ] && grep -q 'laco entre a guarda' <<<"$out"; } || { falhas=$((falhas+1)); echo "FALHA: corte de laco (rc=$rc)"; echo "$out" | tail -2; }
+roda 0 - "ESTEIRA_GIT_REAL escolhe o git de verdade" env ESTEIRA_GIT_REAL="$G" PATH="$W/falso/bin:$PATH" TV_GIT="$BIN/git" "$BIN/git" status
+
 echo "wrapper.sh: $((total-falhas))/$total ok"; rm -rf "$W"; [ $falhas = 0 ]

@@ -24,6 +24,7 @@ Instalado como plugin, a esteira traz também um mod (`hooks/`, `shell/` e `type
 **Guarda de commit e push.** Um `git` próprio entra na frente do PATH dos comandos do modelo e repassa tudo ao git de verdade, menos `commit` e `push`:
 
 - recusa commit direto na branch principal e push para ela (a primeira publicação num remoto vazio passa); uma linha `Branch protegida: <nome>` ou `Branch protegida: nenhuma` no `PISO.md` troca qual branch é protegida;
+- o git de verdade é procurado só nas pastas do PATH depois da guarda, então um git de teste posto antes dela não entra em laço com ela; `ESTEIRA_GIT_REAL=<caminho>` fixa o git de verdade;
 - ramos `wip/*` guardam trabalho em andamento: commit e push neles não rodam o piso (veja `scripts/guardar.sh`);
 - antes do commit, roda `scripts/piso.py --staged` sobre exatamente o que o commit vai gravar (`-a`, `-i` e caminhos incluídos);
 - antes do push, roda o piso em cada branch enviada (`--tip`), inclusive em `--all`; recusa `--mirror` e refspec com curinga;

@@ -10,16 +10,32 @@ eu=${BASH_SOURCE[0]%/*}
 # outra copia desta guarda (plugin e mod de desenvolvimento juntos, por exemplo) e pulada: so a primeira
 # do PATH age, e uma nunca toma a outra pelo git de verdade (as duas se chamariam sem fim)
 eh_guarda() { local l1 l2; { IFS= read -r l1; IFS= read -r l2; } < "$1" 2>/dev/null; [[ $l2 == "# Guarda da esteira."* ]]; }
+# corte de laco: cada entrada na guarda dentro de uma mesma cadeia de processos soma um nivel
+nivel=${ESTEIRA_GUARDA_NIVEL:-0}; [[ $nivel =~ ^[0-9]+$ ]] || nivel=0
+if [ "$nivel" -ge 20 ]; then
+  echo "esteira: laco entre a guarda e outro git no PATH (um git que chama a guarda de volta). Rode com ESTEIRA_GIT_REAL=<caminho do git de verdade> ou tire esse git da frente do PATH." >&2
+  exit 126
+fi
+export ESTEIRA_GUARDA_NIVEL=$((nivel + 1))
 real=""
+if [ -n "${ESTEIRA_GIT_REAL:-}" ] && [ -x "$ESTEIRA_GIT_REAL" ] && ! eh_guarda "$ESTEIRA_GIT_REAL"; then real=$ESTEIRA_GIT_REAL; fi
+# o git de verdade e procurado so nas pastas do PATH depois da desta guarda: um git posto antes dela (um git
+# falso de teste, por exemplo) pode chama-la de volta, e toma-lo pelo real faria as duas se chamarem sem fim.
+# Chamada por caminho, com a pasta fora do PATH, a guarda procura no PATH inteiro.
 IFS=: read -r -a dirs <<< "$PATH"
+for i in "${!dirs[@]}"; do
+  d=${dirs[$i]:-.}
+  if [ "$d" -ef "$eu" ]; then dirs=("${dirs[@]:$((i + 1))}"); break; fi
+done
 for d in "${dirs[@]}"; do
+  [ -n "$real" ] && break
   [ -z "$d" ] && d=.
-  [ "$d" = "$eu" ] && continue
+  [ "$d" -ef "$eu" ] && continue
   if [ -x "$d/git" ] && [ ! -d "$d/git" ] && [ ! "$d/git" -ef "${BASH_SOURCE[0]}" ] && ! eh_guarda "$d/git"; then
-    real="$d/git"; break
+    real="$d/git"
   fi
 done
-if [ -z "$real" ]; then echo "esteira: git de verdade nao encontrado no PATH" >&2; exit 127; fi
+if [ -z "$real" ]; then echo "esteira: git de verdade nao encontrado no PATH depois da guarda" >&2; exit 127; fi
 
 # PATH sem esta pasta, para o piso e o git interno nao passarem de novo por aqui
 PATH_LIMPO=":$PATH:"; PATH_LIMPO=${PATH_LIMPO//":$eu:"/:}; PATH_LIMPO=${PATH_LIMPO#:}; PATH_LIMPO=${PATH_LIMPO%:}
