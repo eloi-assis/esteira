@@ -35,6 +35,8 @@ Levante os fatos por comando, não por leitura extensa, e responda numa tabela d
 6. O deploy sai só do CI? O caminho de volta está escrito e foi exercitado?
 7. Dependências: há atualização de segurança pendente? Há atualização automática configurada?
 8. Os combinados em `docs/combinados/` batem com o que o código faz? Aponte o que está no combinado e não no código, e o contrário.
+9. Os nomes do código batem com os termos dos combinados? Aponte termo do negócio com outro nome no código, e nome do código que o dono não reconheceria.
+10. As fronteiras estão claras? Procure a mesma palavra com significados diferentes em módulos diferentes, e módulo que lê ou grava diretamente os dados de outro. É achado para a tabela, não reestruturação a propor de saída.
 
 Entregue a tabela e as três correções de maior retorno, em ordem. Não saia consertando: auditoria termina em proposta.
 
