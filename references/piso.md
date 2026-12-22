@@ -6,13 +6,13 @@ Instrução em texto é conselho; o modelo cumpre quase sempre, e "quase" não s
 
 1. **Descubra** a pilha e os comandos reais (manifestos, scripts existentes, CI existente). Respeite o que já há; não troque ferramenta sem pedido.
 2. **`./verificar`** na raiz: um script que roda, nesta ordem e parando no primeiro erro, formatação (modo checagem), lint, tipos, testes e `python3 scripts/piso.py`. Modelo em `assets/verificar`. Tem de rodar igual na máquina e no CI, sem segredo e sem rede sempre que possível.
-3. **Copie** `scripts/piso.py` desta skill para `scripts/piso.py` do projeto. O projeto não pode depender de a skill estar instalada.
+3. **Adote**: na pasta do projeto, rode o `scripts/adotar.sh` desta skill. Ele copia `piso.py`, `guarda.sh` e `guardar.sh` para `scripts/`, põe os ganchos do git em `.githooks/` e as regras no `AGENTS.md`, sem sobrescrever o que existe. O projeto não pode depender de a skill, ou de um agente específico, estar instalada. Se o projeto será usado por agente que lê skills do repositório, acrescente `--skill`.
 4. **CI**: um fluxo que, em todo pull request e em todo push na principal, chama `./verificar` e nada mais. Modelo em `assets/ci.yml`. Proteja a branch principal para exigir esse fluxo verde (isto muda configuração do repositório: peça o sim do dono).
 5. **`PISO.md`** na raiz, a partir de `assets/PISO.md`: uma tabela de regra, o que faz cumprir, número de hoje.
 6. **Prove que o portão fecha.** Para cada linha do `PISO.md`, introduza uma violação de propósito, veja o `./verificar` falhar, desfaça, veja passar. Portão que nunca foi visto fechando conta como inexistente. Cole as duas saídas na resposta.
-7. Bloco `## Esteira` no `CLAUDE.md` do projeto: como rodar o `./verificar`, onde ficam `PISO.md` e `docs/combinados/`. Três linhas, só ponteiros.
+7. Complete a seção `## Esteira` do `AGENTS.md` com os comandos reais do projeto. Curto: o que o agente descobre sozinho não entra.
 
-A guarda de commit e push do plugin protege a branch principal do remoto. Se o dono decidir outra coisa (trabalhar direto na principal, ou proteger outra branch), grave a decisão no `PISO.md` numa linha própria, `Branch protegida: <nome>` ou `Branch protegida: nenhuma`, em vez de escolher entre a guarda e a instrução do dono.
+A guarda de commit e push (ganchos em `.githooks/`; no Claude Code, também a do plugin) protege a branch principal do remoto. Os ganchos precisam ser ligados em cada clone: `git config core.hooksPath .githooks`. Se o dono decidir outra coisa (trabalhar direto na principal, ou proteger outra branch), grave a decisão no `PISO.md` numa linha própria, `Branch protegida: <nome>` ou `Branch protegida: nenhuma`, em vez de escolher entre a guarda e a instrução do dono.
 
 Projeto herdado com muita violação: não tente zerar. Grave o número de hoje no `PISO.md` como teto e faça o `./verificar` falhar só se piorar (catraca). Apertar é silencioso; afrouxar é barulhento.
 

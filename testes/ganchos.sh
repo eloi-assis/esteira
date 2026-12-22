@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Bateria da guarda em ganchos do git (scripts/guarda.sh) e do scripts/adotar.sh, sem nenhum agente. Uso: testes/ganchos.sh
+RAIZ=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# git de verdade, sem a guarda do plugin no caminho
+PATH=$(IFS=:; for d in $PATH; do sed -n 2p "$d/git" 2>/dev/null | grep -aq '^# Guarda da esteira' || printf '%s:' "$d"; done); PATH=${PATH%:}
+W=$(mktemp -d); export HOME=$W/home GIT_CONFIG_NOSYSTEM=1; mkdir -p "$HOME"
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+falhas=0; total=0
+# piso-ok(2027-03-20): isca que a guarda tem de recusar; nao suprime aviso nenhum
+ISCA='import os  # noqa'
+espera() { # <codigo> <padrao ou -> <descricao> <comando...>
+  local cod=$1 pad=$2 desc=$3 out rc; shift 3
+  out=$("$@" 2>&1); rc=$?; total=$((total+1))
+  if [ $rc != "$cod" ] || { [ "$pad" != - ] && ! grep -qE -- "$pad" <<<"$out"; }; then
+    falhas=$((falhas+1)); echo "FALHA: $desc (rc=$rc, esperado $cod / $pad)"; sed 's/^/    /' <<<"$out" | head -6; fi
+}
+novo() { # projeto publicado, com main no remoto
+  git init -q --bare -b main "$W/$1.git"; git init -q -b main "$W/$1"; cd "$W/$1" || exit 9
+  git remote add origin "$W/$1.git"; mkdir -p src; echo 'def f(): return 1' > src/a.py
+  git add -A; git commit -qm init; git push -q -u origin main; git remote set-head origin -a >/dev/null
+}
+adotar() { bash "$RAIZ/scripts/adotar.sh" "$@"; }
+
+novo p1; echo '# Projeto' > CLAUDE.md
+espera 0 'ligado +ganchos' "adota e liga os ganchos" adotar --skill
+espera 0 - "AGENTS.md tem as regras" grep -q '^## Esteira' AGENTS.md
+espera 0 - "CLAUDE.md importa o AGENTS.md" grep -qx '@AGENTS.md' CLAUDE.md
+espera 0 - "skill copiada inteira" test -f .agents/skills/esteira/references/piso.md
+git add -A
+espera 1 'commit direto na main recusado' "commit na main" git commit -qm x
+git switch -qc feat
+espera 0 - "o commit da propria adocao passa pelo piso" git commit -qm adota
+espera 0 'pronto' "rodar de novo" adotar --skill
+espera 0 - "rodar de novo nao muda nada" test -z "$(git status --porcelain)"
+
+echo "$ISCA" > src/b.py; git add src/b.py
+espera 1 'recusado pelo piso' "supressao no stage" git commit -qm x
+espera 1 'recusado pelo piso' "commit por caminho" git commit -qm x src/b.py
+git reset -q; echo "$ISCA" >> src/a.py
+espera 1 'recusado pelo piso' "commit -a" git commit -qam x
+git checkout -q src/a.py; rm src/b.py
+mkdir -p sub; cd sub || exit 9; echo 'y = 1' > ok.py; git add ok.py
+espera 0 - "commit limpo, de uma subpasta" git commit -qm limpo
+cd ..
+espera 0 - "push de branch limpa" git push -q origin feat
+espera 1 'push direto na main recusado' "push na main" git push -q origin feat:main
+espera 1 'apagar a main' "apagar a main no remoto" git push -q origin :main
+echo "$ISCA" > src/b.py; git add src/b.py; git commit -qnm "escapa com --no-verify"
+espera 1 'recusado pelo piso' "o push pega o que --no-verify deixou passar" git push -q origin feat
+git switch -qc wip/feat; echo "$ISCA" > src/c.py; git add src/c.py
+espera 0 - "commit em wip/" git commit -qm wip
+espera 0 - "push de wip/" git push -q origin wip/feat
+espera 0 'wip/feat em|nada novo' "guardar.sh com os ganchos ligados" bash scripts/guardar.sh
+
+novo p2; adotar >/dev/null; git switch -qc feat; printf '# Piso\n\nBranch protegida: nenhuma\n' > PISO.md; git add -A; git commit -qm adota
+git switch -q main; git merge -q --ff-only feat; echo 'z = 1' > z.py; git add z.py
+espera 0 - "Branch protegida: nenhuma libera commit na main" git commit -qm z
+espera 0 - "e push na main" git push -q origin main
+
+git init -q -b main "$W/p3"; git init -q --bare -b main "$W/p3.git"; cd "$W/p3" || exit 9; git remote add origin "$W/p3.git"
+adotar >/dev/null; git add -A
+espera 0 - "primeiro commit de repositorio vazio" git commit -qm init
+espera 0 - "primeira publicacao da main" git push -q origin main
+
+novo p4; mkdir -p .husky; git config core.hooksPath .husky
+espera 0 'ATENCAO.*\.husky' "nao toma o lugar de outro gerenciador de ganchos" adotar
+espera 0 '^\.husky$' "o hooksPath do projeto fica" git config core.hooksPath
+novo p5; printf '#!/bin/sh\n' > .git/hooks/pre-commit
+espera 0 'ATENCAO.*pre-commit' "nem de gancho local ja existente" adotar
+espera 1 - "e nao liga os ganchos" git config core.hooksPath
+echo '# meu' > scripts/piso.py
+espera 0 'mantido +scripts/piso.py' "nao sobrescreve copia alterada" adotar
+espera 0 'atualizado +scripts/piso.py' "--atualizar troca" adotar --atualizar
+ln -s AGENTS.md CLAUDE.md
+espera 0 'pronto' "CLAUDE.md como atalho do AGENTS.md" adotar
+espera 1 - "nao importa a si mesmo" grep -qx '@AGENTS.md' AGENTS.md
+
+echo "ganchos.sh: $((total-falhas))/$total ok"; cd /; rm -rf "$W"; [ $falhas = 0 ]

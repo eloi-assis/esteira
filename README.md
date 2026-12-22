@@ -2,7 +2,36 @@
 
 Skill de processo para produto, código e manutenção de projetos. O conteúdo está em `SKILL.md`.
 
-O repositório é também um plugin do Claude Code, publicado no marketplace `eloi-assis/eloipa-plugins`.
+O núcleo não depende de agente nem de modelo: texto, scripts em bash e python3, ganchos do git e CI. Para o Claude Code há também um plugin, que acrescenta uma guarda própria, a faixa e um comando.
+
+| | Qualquer agente | Claude Code com o plugin |
+|---|---|---|
+| Processo (`SKILL.md`, `references/`) | sim | sim |
+| `./verificar`, `piso.py`, CI | sim | sim |
+| Guarda de commit e push | ganchos do git, ligados por projeto | também automática, em projeto com a esteira |
+| Faixa e `/esteira-estado` | não | sim |
+
+## Em qualquer agente
+
+Clone onde o seu agente procura skills. `~/.agents/skills` é o lugar comum a vários; confira na documentação do seu:
+
+    git clone https://github.com/eloi-assis/esteira ~/.agents/skills/esteira
+
+Depois, na pasta de cada projeto:
+
+    bash ~/.agents/skills/esteira/scripts/adotar.sh
+
+Isso põe no projeto os scripts, os ganchos do git e as regras no `AGENTS.md`. Não sobrescreve nada nem faz commit. Com as regras no `AGENTS.md`, o projeto funciona até em agente que não lê skills; se o seu não lê o `AGENTS.md`, aponte o arquivo de instruções dele para lá. Para atualizar: `git pull` na skill e `adotar.sh --atualizar` no projeto.
+
+Com `--skill`, o `adotar.sh` copia também a skill para `.agents/skills/esteira` do projeto. Use quando a skill não estiver na pasta do usuário (agente na nuvem, outra pessoa no projeto); com as duas, alguns agentes a listam duas vezes.
+
+Conferido em 22/12/2026: o Gemini CLI e o Codex acham a skill em `.agents/skills`, na pasta do usuário e na do projeto, e o Codex lê o `AGENTS.md`.
+
+Em cada clone novo do projeto, ligue a guarda: `git config core.hooksPath .githooks`. Ela é guarda-corpo (`git commit --no-verify` passa); o que barra de verdade é o CI, com a branch principal protegida.
+
+## No Claude Code
+
+O plugin está no marketplace `eloi-assis/eloipa-plugins`.
 
 Em todas as sessões da conta, nuvem incluída: em claude.ai/customize/plugins, Add → Add marketplace → `eloi-assis/eloipa-plugins`, e ligue o plugin `esteira`.
 
@@ -46,4 +75,4 @@ Limites:
 
 ## Testes
 
-`testes/piso.sh` cobre o `scripts/piso.py`, `testes/wrapper.sh` cobre a guarda (`shell/bin/git`) e o `scripts/guardar.sh` e `claude plugin test .` cobre o módulo de hooks, com a árvore da faixa validada pelas regras de cada tela (não prova que o app a mostra) e o `/esteira-estado`. As duas baterias em shell precisam de bash, python3, git e do `date` do GNU.
+`testes/piso.sh` cobre o `scripts/piso.py`, `testes/ganchos.sh` cobre os ganchos do git e o `scripts/adotar.sh`, `testes/wrapper.sh` cobre a guarda (`shell/bin/git`) e o `scripts/guardar.sh` e `claude plugin test .` cobre o módulo de hooks, com a árvore da faixa validada pelas regras de cada tela (não prova que o app a mostra) e o `/esteira-estado`. As baterias em shell precisam de bash, python3, git e do `date` do GNU.

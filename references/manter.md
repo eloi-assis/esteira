@@ -21,7 +21,7 @@ Para cada falha, uma pergunta: era mecânica (dava para uma máquina pegar) ou d
 - **Mecânica**: vira checagem no `./verificar`, na ordem do que funcionar primeiro: desenho que torna o erro impossível, tipo, lint cuja mensagem diz o conserto, teste. Prove que a nova checagem falha no erro real que a motivou.
 - **Julgamento**: vira uma linha em "Padrões" no `PISO.md`, lida na revisão.
 
-Aproveite para podar: instrução no `CLAUDE.md` que uma checagem já cobre, ou que o modelo cumpre sem ser dito, sai. Rode `piso.py vencidas` e trate as exceções vencidas.
+Aproveite para podar: instrução no `AGENTS.md` ou `CLAUDE.md` que uma checagem já cobre, ou que o modelo cumpre sem ser dito, sai. Rode `piso.py vencidas` e trate as exceções vencidas.
 
 ## Auditoria de um repositório
 
