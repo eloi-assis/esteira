@@ -17,8 +17,8 @@ const CAMINHO = /esteira[\s\S]*\/references\/(produto|construir|piso|manter|font
 const DIA = 24 * 60 * 60 * 1000
 const ESPERA = 10000
 
-// A faixa acima da caixa de mensagem: desenhada em toda tela ligada a sessao (terminal, desktop,
-// VS Code e o app do celular), ao contrario da linha de status, que o celular nao garante mostrar.
+// A faixa acima da caixa de mensagem: so aparece onde ha tela ligada a sessao (terminal, sessao local do
+// desktop, VS Code). Sessao na nuvem pode nao ter nenhuma; la, /esteira-estado da a mesma linha em texto.
 const faixa = atom({ plugin: 'esteira', key: 'faixa' } as const, null)
 
 type Verificacao = { ok: boolean; at: number }
@@ -91,11 +91,7 @@ function parteExcecoes(datas: string[], agora: number): Parte | undefined {
   return { texto, tom: proxima <= 7 ? 'alerta' : 'neutro' }
 }
 
-async function desenhar($: EngineInterface) {
-  if (!estado) {
-    await update($, faixa, () => null)
-    return
-  }
+async function montar($: EngineInterface, estado: Estado): Promise<Parte[]> {
   const agora = await $.clock.now()
   const ultima = (await $.store.get(chave(estado.top))) as Verificacao | undefined
   const partes: Parte[] = [{ texto: 'esteira', tom: 'neutro' }]
@@ -108,7 +104,19 @@ async function desenhar($: EngineInterface) {
   partes.push(partePiso(estado.piso))
   const excecoes = parteExcecoes(estado.datas, agora)
   if (excecoes) partes.push(excecoes)
+  return partes
+}
+
+async function desenhar($: EngineInterface) {
+  const partes = estado ? await montar($, estado) : null
   await update($, faixa, () => partes)
+}
+
+// Estado do projeto da pasta em uso; undefined fora de projeto com esteira.
+async function consultar($: EngineInterface): Promise<Estado | undefined> {
+  const cwd = await $.session.cwd()
+  const r = await $.process.run(['bash', `${$.plugin.root}/shell/estado.sh`], { cwd, timeoutMs: 60000 })
+  return r.exitCode === 0 ? lerEstado(r.stdout) : undefined
 }
 
 const COR: Record<Exclude<Tom, 'neutro'>, Color> = { bom: 'success', alerta: 'warning', ruim: 'error' }
@@ -117,9 +125,7 @@ async function atualizar($: EngineInterface) {
   const minha = ++geracao
   let novo: Estado | undefined
   try {
-    const cwd = await $.session.cwd()
-    const r = await $.process.run(['bash', `${$.plugin.root}/shell/estado.sh`], { cwd, timeoutMs: 60000 })
-    novo = r.exitCode === 0 ? lerEstado(r.stdout) : undefined
+    novo = await consultar($)
   } catch {
     novo = estado ? { ...estado, piso: 'erro' } : undefined
   }
@@ -154,10 +160,22 @@ export const register: Register = on => {
     const r = await next(e)
     $.ui.status(undefined) // a linha de status de versoes antigas deste plugin, se ficou
     await instalarGuarda($)
+    await $.command.register({ name: 'esteira-estado', description: 'Mostra o verificar, o piso e as exceções do projeto' })
     relogio?.cancel()
     relogio = $.clock.every(60000, () => void desenhar($))
     void atualizar($)
     return r
+  })
+
+  // Consulta na hora, sem depender da faixa: e o que se usa onde a sessao nao tem tela (nuvem, celular).
+  on('command.run', { command: 'esteira-estado' }, async $ => {
+    try {
+      const atual = await consultar($)
+      if (!atual) return { text: 'esta pasta não é de um projeto que adotou a esteira (sem PISO.md nem verificar na raiz).' }
+      return { text: (await montar($, atual)).slice(1).map(p => p.texto).join(' · ') } // o motor ja poe o nome do plugin na frente
+    } catch {
+      return { text: 'não consegui consultar o estado do projeto (o piso falhou ou passou de 60 s).' }
+    }
   })
 
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
@@ -165,8 +183,9 @@ export const register: Register = on => {
     const guardado = prefixo && MEXE_GIT.test(comando) ? { ...e, command: `${prefixo}${comando}` } : e
     const ran = await next(guardado)
 
-    if (RODA_VERIFICAR.test(comando) && !e.run_in_background && ran.deny === undefined && estado) {
-      await $.store.set(chave(estado.top), { ok: ran.isError !== true, at: await $.clock.now() })
+    if (RODA_VERIFICAR.test(comando) && !e.run_in_background && ran.deny === undefined) {
+      if (!estado) await atualizar($) // a sessao acabou de entrar no projeto ("cd projeto && ./verificar")
+      if (estado) await $.store.set(chave(estado.top), { ok: ran.isError !== true, at: await $.clock.now() })
     }
     if (ran.isReadOnly !== true) agendar($)
     return ran
@@ -187,7 +206,7 @@ export const register: Register = on => {
     return ran
   })
 
-  // Uma linha so, que quebra entre as partes em tela estreita (o celular). Cede a vez a pesquisa.
+  // Uma linha so, que quebra entre as partes em tela estreita. Cede a vez a pesquisa.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const partes = await read($, faixa)
     if (e.props.hasSurvey || !partes) return next(e)

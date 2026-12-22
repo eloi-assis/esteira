@@ -33,7 +33,9 @@ Instalado como plugin, a esteira traz também um mod (`hooks/`, `shell/` e `type
 
 O piso usado é o `scripts/piso.py` do projeto; sem ele, o do plugin.
 
-**Faixa acima da caixa de mensagem.** `esteira · <caminho da skill> · verificar ✓ há 3 min · piso limpo · piso-ok vence em 12 d`, com verde, amarelo e vermelho onde pede atenção. Aparece em toda tela ligada à sessão: terminal, app de desktop, VS Code e app do celular, onde quebra entre as partes se a linha não couber. O resultado do `./verificar` só conta quando o comando inteiro foi o verificar (sem pipe nem outro comando depois), para o código de saída ser o dele.
+**Faixa acima da caixa de mensagem.** `esteira · <caminho da skill> · verificar ✓ há 3 min · piso limpo · piso-ok vence em 12 d`, com verde, amarelo e vermelho onde pede atenção. Aparece onde o Claude Code desenha mods: terminal, sessão local na aba Code do app de desktop e VS Code. Em sessão na nuvem, vista no desktop, no navegador ou no celular, pode não haver tela ligada, e aí a faixa não aparece; use `/esteira-estado`. O resultado do `./verificar` só conta quando o comando inteiro foi o verificar (sem pipe nem outro comando depois), para o código de saída ser o dele.
+
+**`/esteira-estado`.** Responde na conversa, em texto, com a mesma linha da faixa, calculada na hora. Não depende de tela.
 
 Limites:
 
@@ -44,4 +46,4 @@ Limites:
 
 ## Testes
 
-`testes/piso.sh` cobre o `scripts/piso.py`, `testes/wrapper.sh` cobre a guarda (`shell/bin/git`) e o `scripts/guardar.sh` e `claude plugin test .` cobre o módulo de hooks, com a faixa desenhada em cada tela, celular incluso. As duas baterias em shell precisam de bash, python3, git e do `date` do GNU.
+`testes/piso.sh` cobre o `scripts/piso.py`, `testes/wrapper.sh` cobre a guarda (`shell/bin/git`) e o `scripts/guardar.sh` e `claude plugin test .` cobre o módulo de hooks, com a árvore da faixa validada pelas regras de cada tela (não prova que o app a mostra) e o `/esteira-estado`. As duas baterias em shell precisam de bash, python3, git e do `date` do GNU.

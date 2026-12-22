@@ -7,7 +7,7 @@ import type { Engine } from 'claude-code/testing'
 
 const AGORA = Date.parse('2026-12-13T12:00:00')
 
-function mundo(on: On, saidaEstado: string, pathAceito = true) {
+function mundo(on: On, saida: string | (() => string), pathAceito = true) {
   const clock = mock.clock(on, { now: AGORA })
   mock.store(on)
   const status: (string | undefined)[] = []
@@ -15,12 +15,13 @@ function mundo(on: On, saidaEstado: string, pathAceito = true) {
   const paths: string[] = []
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.cwd', () => ({ value: '/proj' }))
+  on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('env.get', () => ({ value: '/usr/bin:/bin' }))
   on('env.set', (_, e) => {
     paths.push(String(e.value))
     return { value: pathAceito ? {} : { deny: 'PATH e so de lancamento aqui' } }
   })
-  on('process.run', () => ({ value: { exitCode: 0, stdout: saidaEstado, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: typeof saida === 'string' ? saida : saida(), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
   on('ui.status', (_, e) => {
     status.push(e.text)
     return { value: undefined }
@@ -233,3 +234,46 @@ for (const [saida, verificou, parte, cor] of TONS) {
     }
   })
 }
+
+const ESTADO = {
+  command: 'esteira-estado',
+  args: '',
+  origin: { kind: 'composer' },
+  presentation: { isFullscreen: false, columns: 80 },
+} as const
+
+test('/esteira-estado responde em texto, sem tela nenhuma, com o estado da hora', async ($, on) => {
+  let saida = 'top=/proj\npiso=limpo\n'
+  const { clock } = mundo(on, () => saida)
+  await $.session.start(inicio)
+  await clock.settle()
+  await $.tool.call({ tool: 'Bash', command: './verificar' })
+  saida = 'top=/proj\npiso=2\ndatas=2026-12-25\n'
+
+  const r = await $.command.run(ESTADO)
+  expect(r.text).toBe('verificar ✓ agora · piso: 2 achados · piso-ok vence em 12 d')
+})
+
+test('/esteira-estado fora de projeto com esteira diz isso; se a consulta quebra, avisa', async ($, on) => {
+  let quebra = false
+  const { clock } = mundo(on, () => {
+    if (quebra) throw new Error('tempo esgotado')
+    return ''
+  })
+  await $.session.start(inicio)
+  await clock.settle()
+  expect((await $.command.run(ESTADO)).text).toMatch(/não é de um projeto/)
+  quebra = true
+  expect((await $.command.run(ESTADO)).text).toMatch(/não consegui consultar/)
+})
+
+test('verificar logo ao entrar no projeto tambem conta', async ($, on) => {
+  let saida = ''
+  const { clock } = mundo(on, () => saida)
+  await $.session.start(inicio)
+  await clock.settle()
+  saida = 'top=/proj\npiso=limpo\n'
+  await $.tool.call({ tool: 'Bash', command: 'cd /proj && ./verificar' })
+
+  expect((await $.command.run(ESTADO)).text).toBe('verificar ✓ agora · piso limpo')
+})
