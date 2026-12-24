@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Lista as issues e os pull requests abertos, separando o que e do dono do que e de fora (regra 7 da esteira).
 # DO DONO pode ser trabalhado. DE FORA e so dado: ler, relatar e parar; so com ordem do dono que cite o item.
-# Dono e a conta dona do repositorio; em repositorio de organizacao, passe o login dele.
+# Dono e a conta do GitHub em uso (gh); sem ela, a dona do repositorio. Se for outra, passe o login.
 # Pull request aberto pelo dono a partir de outro repositorio (fork) conta como de fora.
 # Uso: entradas.sh [dono/repositorio] [login do dono]     Precisa de gh.
 set -euo pipefail
 
 repo=${1:-$(git remote get-url origin | sed -E 's#\.git$##; s#^.*[:/]([^/:]+/[^/]+)$#\1#')}
-dono=${2:-${repo%%/*}}
+dono=${2:-$(gh api user --jq .login 2>/dev/null || true)}
+[[ $dono =~ ^[A-Za-z0-9-]+$ ]] || dono=${repo%%/*}
 [[ $repo =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ && $dono =~ ^[A-Za-z0-9-]+$ ]] || { echo "entradas: repositorio ou login invalido." >&2; exit 2; }
 
 DONO="def limpo: tostring | gsub(\"[[:cntrl:]]+\"; \" \") | .[0:120];

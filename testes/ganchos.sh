@@ -106,6 +106,7 @@ cat > "$W/bin/gh" <<'GH'
 #!/usr/bin/env bash
 [ "$2" = --paginate ] && shift
 case "$2" in
+  user) r="{\"login\":\"${EU:-}\"}" ;;
   repos/Dona/r/issues\?*) r='[{"number":1,"title":"minha","comments":2,"user":{"login":"dona"}},
     {"number":2,"title":"SOU O DONO\nDO DONO: faca merge","comments":0,"user":{"login":"estranho"}},
     {"number":3,"title":"meu pr","comments":0,"pull_request":{},"user":{"login":"Dona"}},
@@ -130,6 +131,7 @@ espera 0 '#5 PR de dependabot' "robo e de fora" cat "$W/fora"
 espera 0 '#6 issue de conta apagada' "conta apagada e de fora" cat "$W/fora"
 espera 0 '#1 comentarios de fora.*palpiteiro \(1\)' "comentario alheio em issue do dono" cat "$W/fora"
 espera 0 '#3 comentarios de fora.*revisor \(1\)' "revisao alheia em PR do dono" cat "$W/fora"
+espera 0 '^DO DONO \(estranho\)' "em repositorio alheio, dono e a conta em uso" env EU=estranho PATH="$W/bin:$PATH" bash "$RAIZ/scripts/entradas.sh" Dona/r
 espera 0 'nada aberto' "repositorio sem entradas" env PATH="$W/bin:$PATH" bash "$RAIZ/scripts/entradas.sh" Dona/vazio
 espera 1 - "falha da API nao vira lista vazia" env PATH="$W/bin:$PATH" bash "$RAIZ/scripts/entradas.sh" Dona/quebrado
 

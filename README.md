@@ -9,6 +9,7 @@ O núcleo não depende de agente nem de modelo: texto, scripts em bash e python3
 | Processo (`SKILL.md`, `references/`) | sim | sim |
 | `./verificar`, `piso.py`, CI | sim | sim |
 | Guarda de commit e push | ganchos do git, ligados por projeto | também automática, em projeto com a esteira |
+| Trava de issues e pull requests de fora | só a regra, em texto | sim |
 | Faixa e `/esteira-estado` | não | sim |
 
 ## Em qualquer agente
@@ -48,7 +49,7 @@ Atualizar a pasta: `git -C ~/.claude/skills/esteira pull`.
 
 ## O que o plugin traz além da skill
 
-Instalado como plugin, a esteira traz também um mod (`hooks/`, `shell/` e `types/`), que só age em projeto que adotou a esteira (tem `PISO.md` ou `verificar` na raiz). A pasta de skill não traz o mod.
+Instalado como plugin, a esteira traz também um mod (`hooks/`, `shell/` e `types/`). Fora a trava de issues e pull requests, ele só age em projeto que adotou a esteira (tem `PISO.md` ou `verificar` na raiz). A pasta de skill não traz o mod.
 
 **Guarda de commit e push.** Um `git` próprio entra na frente do PATH dos comandos do modelo e repassa tudo ao git de verdade, menos `commit` e `push`:
 
@@ -61,6 +62,8 @@ Instalado como plugin, a esteira traz também um mod (`hooks/`, `shell/` e `type
 - `-h`, `--help` e `--dry-run` passam direto. Sem `piso.py` ou sem `python3`, avisa e deixa passar.
 
 O piso usado é o `scripts/piso.py` do projeto; sem ele, o do plugin.
+
+**Trava de issues e pull requests de fora.** Antes de o modelo agir sobre uma issue ou um pull request do GitHub (merge, revisão, comentário, fechar, baixar o código, aprovar CI), o mod confere de quem é o item. Sendo da conta do GitHub em uso, segue. Sendo de outra, ou sem conseguir conferir, pergunta ao dono; sem um sim, recusa. O sim vale para uma ação. Ler é sempre livre. Vale em qualquer projeto, com ou sem a esteira adotada, para `gh`, `gh api`, `curl` na API, `git fetch` de `pull/N`, e as ferramentas do GitHub por MCP e pelo Composio. Não vê o que um script faz por dentro, nem código baixado pelo endereço de um fork.
 
 **Faixa acima da caixa de mensagem.** `esteira · <caminho da skill> · verificar ✓ há 3 min · piso limpo · piso-ok vence em 12 d`, com verde, amarelo e vermelho onde pede atenção. Aparece onde o Claude Code desenha mods: terminal, sessão local na aba Code do app de desktop e VS Code. Em sessão na nuvem, vista no desktop, no navegador ou no celular, pode não haver tela ligada, e aí a faixa não aparece; use `/esteira-estado`. O resultado do `./verificar` só conta quando o comando inteiro foi o verificar (sem pipe nem outro comando depois), para o código de saída ser o dele.
 
