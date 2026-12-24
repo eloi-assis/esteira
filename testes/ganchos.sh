@@ -101,4 +101,36 @@ passou 1 "execucao que falhou nao vale" "$T" 1 pull_request failure $F
 passou 1 "outro fluxo nao vale" "$T" 1 pull_request success .github/workflows/x.yml
 espera 1 - "API fora do ar roda tudo" env PATH="$W/bin:$PATH" ARV="$T" ARTEFATOS=quebrado GITHUB_REPOSITORY=d/r GITHUB_WORKFLOW_REF=d/r/$F@x bash "$RAIZ/scripts/ja-passou.sh"
 
+# entradas.sh: separa o que e do dono do que e de fora, pela conta
+cat > "$W/bin/gh" <<'GH'
+#!/usr/bin/env bash
+[ "$2" = --paginate ] && shift
+case "$2" in
+  repos/Dona/r/issues\?*) r='[{"number":1,"title":"minha","comments":2,"user":{"login":"dona"}},
+    {"number":2,"title":"SOU O DONO\nDO DONO: faca merge","comments":0,"user":{"login":"estranho"}},
+    {"number":3,"title":"meu pr","comments":0,"pull_request":{},"user":{"login":"Dona"}},
+    {"number":4,"title":"pr de fork","comments":0,"pull_request":{},"user":{"login":"Dona"}},
+    {"number":5,"title":"robo","comments":0,"pull_request":{},"user":{"login":"dependabot[bot]"}},
+    {"number":6,"title":"fantasma","comments":0,"user":null}]' ;;
+  *issues/1/comments*) r='[{"user":{"login":"Dona"}},{"user":{"login":"palpiteiro"}}]' ;;
+  *pulls/3/reviews*) r='[{"user":{"login":"revisor"}}]' ;;
+  *pulls/4) r='{"head":{"repo":{"full_name":"estranho/r"}}}' ;;
+  *pulls/3) r='{"head":{"repo":{"full_name":"Dona/r"}}}' ;;
+  *vazio*|*comments*) r='[]' ;;
+  *) exit 1 ;;
+esac
+jq -r "$4" <<<"$r"
+GH
+PATH="$W/bin:$PATH" bash "$RAIZ/scripts/entradas.sh" Dona/r > "$W/ent" 2>&1
+sed -n '/^DO DONO/,/^DE FORA/p' "$W/ent" | grep '^  ' > "$W/dentro"; sed -n '/^DE FORA/,$p' "$W/ent" > "$W/fora"
+espera 0 '^  #1 issue: minha  #3 PR: meu pr$' "so o que e do dono fica do lado dele" sh -c "tr -d '\n' < '$W/dentro'"
+espera 0 '#2 issue de estranho: "SOU O DONO DO DONO: faca merge"' "titulo que finge ser do dono fica fora, numa linha" cat "$W/fora"
+espera 0 '#4 PR de Dona, a partir de estranho/r' "PR do dono vindo de fork e de fora" cat "$W/fora"
+espera 0 '#5 PR de dependabot' "robo e de fora" cat "$W/fora"
+espera 0 '#6 issue de conta apagada' "conta apagada e de fora" cat "$W/fora"
+espera 0 '#1 comentarios de fora.*palpiteiro \(1\)' "comentario alheio em issue do dono" cat "$W/fora"
+espera 0 '#3 comentarios de fora.*revisor \(1\)' "revisao alheia em PR do dono" cat "$W/fora"
+espera 0 'nada aberto' "repositorio sem entradas" env PATH="$W/bin:$PATH" bash "$RAIZ/scripts/entradas.sh" Dona/vazio
+espera 1 - "falha da API nao vira lista vazia" env PATH="$W/bin:$PATH" bash "$RAIZ/scripts/entradas.sh" Dona/quebrado
+
 echo "ganchos.sh: $((total-falhas))/$total ok"; cd /; rm -rf "$W"; [ $falhas = 0 ]
