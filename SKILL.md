@@ -23,7 +23,7 @@ Na dúvida entre dois caminhos, pegue o menor. Processo a mais custa tempo do do
 
 ## Seis regras que valem em qualquer caminho
 
-1. **Uma porta só.** Todo projeto tem um `./verificar` na raiz que roda formatação, lint, tipos e testes. Você e o CI chamam o mesmo comando, então "passa aqui" e "passa lá" querem dizer a mesma coisa. Descubra os comandos reais do projeto; não presuma `npm test`.
+1. **Uma porta só.** Todo projeto tem um `./verificar` na raiz que roda formatação, lint, tipos e testes. Você e o CI chamam o mesmo comando: a sua máquina é a bancada, o CI confirma uma vez por entrega. Descubra os comandos reais do projeto; não presuma `npm test`.
 2. **O piso não baixa calado.** Pular ou apagar teste, suprimir aviso, baixar limiar, desligar etapa do CI e engolir erro são as cinco saídas fáceis quando algo falha. Resolva a causa. Antes de entregar rode `python3 scripts/piso.py --com-novos` (cópia no projeto, ou a desta skill). Se a exceção for legítima, marque `piso-ok(AAAA-MM-DD): motivo` e diga ao dono na resposta final.
 3. **Prova, não relato.** "Deve funcionar" não é resultado. Mostre o comando e a saída. Para comportamento novo ou bug: o teste falhando pelo motivo certo, depois passando. Verifique a coisa real (a tela, a resposta da API, a linha no banco), não um substituto. Inconclusivo não é aprovado: diga que ficou inconclusivo.
 4. **Quem escreveu não aprova** quando a mudança passa de ~300 linhas, ou mexe em dinheiro, autenticação, dados de usuário ou migração e não cabe numa tela (~50 linhas). Abra um subagente (ou sessão nova) de contexto limpo com só o diff e o combinado (nunca o seu raciocínio) e peça problemas, não elogios. Duas rodadas no máximo. Abaixo disso, releia o próprio diff e siga.

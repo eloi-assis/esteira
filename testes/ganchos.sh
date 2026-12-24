@@ -50,7 +50,9 @@ espera 1 'recusado pelo piso' "o push pega o que --no-verify deixou passar" git 
 git switch -qc wip/feat; echo "$ISCA" > src/c.py; git add src/c.py
 espera 0 - "commit em wip/" git commit -qm wip
 espera 0 - "push de wip/" git push -q origin wip/feat
-espera 0 'wip/feat em|nada novo' "guardar.sh com os ganchos ligados" bash scripts/guardar.sh
+echo 'y = 2' >> src/a.py
+espera 0 'wip/feat em' "guardar.sh com os ganchos ligados" bash scripts/guardar.sh
+espera 0 '\[skip ci\]' "a copia nao dispara o CI" git -C "$W/p1.git" log -1 --format=%B wip/feat
 
 novo p2; adotar >/dev/null; git switch -qc feat; printf '# Piso\n\nBranch protegida: nenhuma\n' > PISO.md; git add -A; git commit -qm adota
 git switch -q main; git merge -q --ff-only feat; echo 'z = 1' > z.py; git add z.py
@@ -74,5 +76,29 @@ espera 0 'atualizado +scripts/piso.py' "--atualizar troca" adotar --atualizar
 ln -s AGENTS.md CLAUDE.md
 espera 0 'pronto' "CLAUDE.md como atalho do AGENTS.md" adotar
 espera 1 - "nao importa a si mesmo" grep -qx '@AGENTS.md' AGENTS.md
+
+# ja-passou.sh, com um gh de mentira que aplica o --jq de verdade sobre respostas gravadas
+novo p6; mkdir -p "$W/bin"
+cat > "$W/bin/gh" <<'GH'
+#!/usr/bin/env bash
+case "$2" in
+  *"artifacts?name=verificar-$ARV&"*) jq -r "$4" <<<"$ARTEFATOS" ;;
+  *artifacts*) jq -r "$4" <<<'{"artifacts":[]}' ;;
+  */runs/7) jq -r "$4" <<<"$EXECUCAO" ;;
+  *) exit 1 ;;
+esac
+GH
+chmod +x "$W/bin/gh"
+passou() { # <codigo> <descricao> <arvore com prova> <repositorio de origem> <evento> <conclusao> <fluxo>
+  espera "$1" - "$2" env PATH="$W/bin:$PATH" ARV="$3" GITHUB_REPOSITORY=d/r GITHUB_WORKFLOW_REF=d/r/.github/workflows/ci.yml@refs/heads/main \
+    ARTEFATOS="{\"artifacts\":[{\"workflow_run\":{\"id\":7,\"repository_id\":1,\"head_repository_id\":$4}}]}" \
+    EXECUCAO="{\"event\":\"$5\",\"conclusion\":\"$6\",\"path\":\"$7\"}" bash "$RAIZ/scripts/ja-passou.sh"; }
+T=$(git rev-parse 'HEAD^{tree}'); F=.github/workflows/ci.yml
+passou 0 "mesmo conteudo, verde no pull request" "$T" 1 pull_request success $F
+passou 1 "conteudo diferente roda de novo" outra 1 pull_request success $F
+passou 1 "prova de fork nao vale" "$T" 2 pull_request success $F
+passou 1 "execucao que falhou nao vale" "$T" 1 pull_request failure $F
+passou 1 "outro fluxo nao vale" "$T" 1 pull_request success .github/workflows/x.yml
+espera 1 - "API fora do ar roda tudo" env PATH="$W/bin:$PATH" ARV="$T" ARTEFATOS=quebrado GITHUB_REPOSITORY=d/r GITHUB_WORKFLOW_REF=d/r/$F@x bash "$RAIZ/scripts/ja-passou.sh"
 
 echo "ganchos.sh: $((total-falhas))/$total ok"; cd /; rm -rf "$W"; [ $falhas = 0 ]

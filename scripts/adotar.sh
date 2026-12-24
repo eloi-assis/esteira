@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Leva a esteira para o projeto da pasta atual, de um jeito que vale para qualquer agente ou modelo:
-# scripts (piso, guarda, guardar), ganchos do git em .githooks/ e as regras no AGENTS.md.
+# scripts (piso, guarda, guardar, ja-passou), ganchos do git em .githooks/ e as regras no AGENTS.md.
 # Nao sobrescreve o que o projeto ja tem, nao faz commit; pode rodar de novo.
 # O ./verificar, o PISO.md e o CI pedem julgamento: siga references/piso.md.
 # Uso: adotar.sh [--skill] [--atualizar]
@@ -28,7 +28,7 @@ copiar() { # <origem> <destino>
   else echo "mantido     $2 (difere desta versao; --atualizar troca)"; fi
 }
 
-for f in piso.py guarda.sh guardar.sh; do copiar "$raiz/scripts/$f" "scripts/$f"; done
+for f in piso.py guarda.sh guardar.sh ja-passou.sh; do copiar "$raiz/scripts/$f" "scripts/$f"; done
 for g in pre-commit pre-push; do
   copiar "$raiz/assets/ganchos/$g" ".githooks/$g"
   if cmp -s "$raiz/assets/ganchos/$g" ".githooks/$g"; then chmod +x ".githooks/$g"; fi

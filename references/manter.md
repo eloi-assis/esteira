@@ -37,6 +37,7 @@ Levante os fatos por comando, não por leitura extensa, e responda numa tabela d
 8. Os combinados em `docs/combinados/` batem com o que o código faz? Aponte o que está no combinado e não no código, e o contrário.
 9. Os nomes do código batem com os termos dos combinados? Aponte termo do negócio com outro nome no código, e nome do código que o dono não reconheceria. Sem combinado, levante do próprio código (nomes de tipos, tabelas, rotas, telas e mensagens) os termos do negócio, os eventos e as regras que nunca quebram, nas três listas de `produto.md`, e mostre-as junto da tabela marcadas como "lidas do código, a confirmar com o dono": dois nomes para a mesma coisa, um nome para duas e regra que só existe em um dos lugares que deveriam garanti-la são os achados.
 10. As fronteiras estão claras? Procure a mesma palavra com significados diferentes em módulos diferentes, e módulo que lê ou grava diretamente os dados de outro. É achado para a tabela, não reestruturação a propor de saída.
+11. Quanto CI o projeto gasta? Minutos por fluxo nos últimos 30 dias, execuções que ninguém pediu e jobs em Windows ou macOS, que custam mais que em Linux.
 
 Entregue a tabela e as três correções de maior retorno, em ordem. Não saia consertando: auditoria termina em proposta.
 

@@ -75,4 +75,4 @@ Limites:
 
 ## Testes
 
-`testes/piso.sh` cobre o `scripts/piso.py`, `testes/ganchos.sh` cobre os ganchos do git e o `scripts/adotar.sh`, `testes/wrapper.sh` cobre a guarda (`shell/bin/git`) e o `scripts/guardar.sh` e `claude plugin test .` cobre o módulo de hooks, com a árvore da faixa validada pelas regras de cada tela (não prova que o app a mostra) e o `/esteira-estado`. As baterias em shell precisam de bash, python3, git e do `date` do GNU.
+`testes/piso.sh` cobre o `scripts/piso.py`, `testes/ganchos.sh` cobre os ganchos do git, o `scripts/adotar.sh` e o `scripts/ja-passou.sh`, `testes/wrapper.sh` cobre a guarda (`shell/bin/git`) e o `scripts/guardar.sh` e `claude plugin test .` cobre o módulo de hooks, com a árvore da faixa validada pelas regras de cada tela (não prova que o app a mostra) e o `/esteira-estado`. As baterias em shell precisam de bash, python3, git e do `date` do GNU.

@@ -23,7 +23,7 @@ Quando o caminho de teste é caro demais para o risco (ajuste visual, script des
 
 ## Guardar não é entregar
 
-Em contêiner descartável só sobrevive o que foi para o remoto. Ao fim de cada fase (combinado, plano, cada fatia, revisão), e a cada poucos minutos em trabalho longo, rode `scripts/guardar.sh` (cópia no projeto, ou a desta skill). Ele grava o estado da pasta num commit de `wip/<ramo>` e envia, sem mexer na pasta, no índice nem no ramo em uso; pode rodar com agentes ainda editando. Leva os arquivos novos que o `.gitignore` não exclui: confira que segredos estão nele.
+Em contêiner descartável só sobrevive o que foi para o remoto. Ao fim de cada fase (combinado, plano, cada fatia, revisão), e a cada poucos minutos em trabalho longo, rode `scripts/guardar.sh` (cópia no projeto, ou a desta skill). Ele grava o estado da pasta num commit de `wip/<ramo>` e envia, sem mexer na pasta, no índice nem no ramo em uso; pode rodar com agentes ainda editando. Use o script, não um commit à mão: o `[skip ci]` dele evita gastar CI com a cópia. Leva os arquivos novos que o `.gitignore` não exclui: confira que segredos estão nele.
 
 O `wip/` é cópia de segurança, não entrega. Commit e push nele não rodam o piso, e ele nunca vira pull request nem vai para a branch protegida. A porta e o piso valem no ramo de trabalho, como sempre.
 
@@ -35,7 +35,9 @@ Fixe o comportamento antes de mexer: um teste de caracterização ou uma compara
 
 ## Antes de entregar
 
-- `./verificar` inteiro, uma vez, depois da última edição. Saída colada na resposta.
+- `./verificar` inteiro na sua máquina, com os passos lentos, uma vez, depois da última edição e antes do push que dispara o CI. Saída colada na resposta.
+- Abra o pull request só com isso verde. Cada push num pull request aberto é outra rodada no CI: junte as correções num só, provadas localmente. Não use o CI para descobrir se uma versão passa.
+- CI recusado por cota ou cobrança: diga ao dono na hora, pare de enviar o que só gera execução recusada e siga com a bateria local. Ela não substitui o CI para publicar.
 - `python3 scripts/piso.py`.
 - Verificação na superfície real quando há uma (abrir a tela, chamar a rota). Se a checagem falhar, suspeite primeiro do jeito de observar, depois do sistema.
 - Revisão independente, se a regra 4 do SKILL.md se aplicar. O revisor recebe o diff e o combinado, relata em duas listas separadas (fere o combinado; fere o padrão do código) e cita a linha do combinado em cada achado da primeira. Só bloqueia o que ele conseguir mostrar rodando.

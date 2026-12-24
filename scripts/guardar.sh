@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Guarda o trabalho em andamento: grava o estado da pasta num commit do ramo wip/<ramo atual> e envia ao
 # remoto. Nao mexe na pasta, no indice nem no ramo em uso, entao pode rodar com agentes ainda editando.
+# O [skip ci] na mensagem evita que a copia dispare fluxos de push e gaste minutos de CI.
 # Nao e entrega: a porta (./verificar) e o piso valem no pull request e na branch protegida.
 # Leva os arquivos rastreados e os novos que o .gitignore nao exclui; segredo fora do .gitignore iria junto.
 # Uso: guardar.sh [remoto]   (padrao: origin)
@@ -36,7 +37,7 @@ pais=()
 if [ -n "$cabeca" ] && { [ -z "$anterior" ] || ! git merge-base --is-ancestor "$cabeca" "$anterior"; }; then
   pais+=(-p "$cabeca")
 fi
-commit=$(git commit-tree "$arvore" "${pais[@]}" -m "wip: trabalho em andamento de $ramo, nao revisado" \
+commit=$(git commit-tree "$arvore" "${pais[@]}" -m "wip: trabalho em andamento de $ramo, nao revisado [skip ci]" \
   -m "Copia de seguranca, nao e entrega: a porta e o piso nao rodaram.")
 git update-ref "refs/heads/$alvo" "$commit"
 git push -q "$remoto" "refs/heads/$alvo:refs/heads/$alvo"
