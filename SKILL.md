@@ -5,7 +5,7 @@ description: Processo do dono para produto, código e manutenção dos projetos 
 
 # Esteira
 
-Esta skill não ensina TDD, CI nem revisão. Ela fixa o que o dono decidiu: onde parar, o que provar e o que nunca afrouxar. Leia só o arquivo de referência do caminho em que você está.
+Esta skill não ensina TDD, CI nem revisão; fixa o que o dono decidiu: onde parar, o que provar e o que nunca afrouxar. Leia só o arquivo de referência do caminho em que você está.
 
 ## Escolha o caminho pelo tamanho
 
