@@ -39,6 +39,7 @@ if [ -n "$cabeca" ] && { [ -z "$anterior" ] || ! git merge-base --is-ancestor "$
 fi
 commit=$(git commit-tree "$arvore" "${pais[@]}" -m "wip: trabalho em andamento de $ramo, nao revisado [skip ci]" \
   -m "Copia de seguranca, nao e entrega: a porta e o piso nao rodaram.")
+# primeiro envia: o wip/ local so anda quando a copia ja esta no remoto
+git push -q "$remoto" "$commit:refs/heads/$alvo"
 git update-ref "refs/heads/$alvo" "$commit"
-git push -q "$remoto" "refs/heads/$alvo:refs/heads/$alvo"
 echo "guardar: $alvo em $(git rev-parse --short "$commit"), enviado a $remoto."

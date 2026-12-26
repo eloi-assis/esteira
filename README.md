@@ -65,7 +65,9 @@ O piso usado é o `scripts/piso.py` do projeto; sem ele, o do plugin.
 
 **Trava de issues e pull requests de fora.** Antes de o modelo agir sobre uma issue ou um pull request do GitHub (merge, revisão, comentário, fechar, baixar o código, aprovar CI), o mod confere de quem é o item. Sendo da conta do GitHub em uso, segue. Sendo de outra, ou sem conseguir conferir, pergunta ao dono; sem um sim, recusa. O sim vale para uma ação. Ler é sempre livre. Vale em qualquer projeto, com ou sem a esteira adotada, para `gh`, `gh api`, `curl` na API, `git fetch` de `pull/N`, e as ferramentas do GitHub por MCP e pelo Composio. Não vê o que um script faz por dentro, nem código baixado pelo endereço de um fork.
 
-**Faixa acima da caixa de mensagem.** `esteira · <caminho da skill> · verificar ✓ há 3 min · piso limpo · piso-ok vence em 12 d`, com verde, amarelo e vermelho onde pede atenção. Aparece onde o Claude Code desenha mods: terminal, sessão local na aba Code do app de desktop e VS Code. Em sessão na nuvem, vista no desktop, no navegador ou no celular, pode não haver tela ligada, e aí a faixa não aparece; use `/esteira-estado`. O resultado do `./verificar` só conta quando o comando inteiro foi o verificar (sem pipe nem outro comando depois), para o código de saída ser o dele.
+**Faixa acima da caixa de mensagem.** `esteira · <caminho da skill> · verificar ✓ há 3 min · piso limpo · piso-ok vence em 12 d · não salvo há 8 min`, com verde, amarelo e vermelho onde pede atenção. Aparece onde o Claude Code desenha mods: terminal, sessão local na aba Code do app de desktop e VS Code. Em sessão na nuvem, vista no desktop, no navegador ou no celular, pode não haver tela ligada, e aí a faixa não aparece; use `/esteira-estado`. O resultado do `./verificar` só conta quando o comando inteiro foi o verificar (sem pipe nem outro comando depois), para o código de saída ser o dele.
+
+"Não salvo" conta desde a mudança mais antiga que ainda não está no remoto, nem no ramo nem na cópia `wip/` do `guardar.sh`; fica amarelo aos 30 minutos.
 
 **`/esteira-estado`.** Responde na conversa, em texto, com a mesma linha da faixa, calculada na hora. Não depende de tela.
 
@@ -78,4 +80,4 @@ Limites:
 
 ## Testes
 
-`testes/piso.sh` cobre o `scripts/piso.py`, `testes/ganchos.sh` cobre os ganchos do git, o `scripts/adotar.sh`, o `scripts/ja-passou.sh` e o `scripts/entradas.sh`, `testes/wrapper.sh` cobre a guarda (`shell/bin/git`) e o `scripts/guardar.sh` e `claude plugin test .` cobre o módulo de hooks, com a árvore da faixa validada pelas regras de cada tela (não prova que o app a mostra) e o `/esteira-estado`. As baterias em shell precisam de bash, python3, git e do `date` do GNU.
+`./verificar` roda tudo; o CI chama o mesmo comando. `testes/piso.sh` cobre o `scripts/piso.py`, `testes/ganchos.sh` cobre os ganchos do git, o `scripts/adotar.sh`, o `scripts/ja-passou.sh` e o `scripts/entradas.sh`, `testes/wrapper.sh` cobre a guarda (`shell/bin/git`) e o `scripts/guardar.sh` e `claude plugin test .` cobre o módulo de hooks, com a árvore da faixa validada pelas regras de cada tela (não prova que o app a mostra) e o `/esteira-estado`. As baterias em shell precisam de bash, python3, git e do `date` do GNU.

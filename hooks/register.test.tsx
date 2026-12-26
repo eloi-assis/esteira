@@ -277,3 +277,17 @@ test('verificar logo ao entrar no projeto tambem conta', async ($, on) => {
 
   expect((await $.command.run(ESTADO)).text).toBe('verificar ✓ agora · piso limpo')
 })
+
+test('nao salvo: aparece a partir de um minuto, envelhece e vira alerta aos 30', async ($, on) => {
+  const { clock } = mundo(on, `top=/proj\npiso=limpo\nnao_salvo=${AGORA / 1000 - 30}\n`)
+  await $.session.start(inicio)
+  await clock.settle()
+  expect(await faixa($)).toBe('esteira · verificar não rodou · piso limpo')
+  await clock.advance(5 * 60 * 1000)
+  expect(await faixa($)).toBe('esteira · verificar não rodou · piso limpo · não salvo há 5 min')
+  expect((await $.command.run(ESTADO)).text).toMatch(/não salvo há 5 min$/)
+  await clock.advance(25 * 60 * 1000)
+  const ui = await montar($)
+  expect((await ui.find({ type: 'Text', text: 'não salvo' }))?.props.color).toBe('warning')
+  await ui.unmount()
+})

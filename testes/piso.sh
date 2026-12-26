@@ -7,6 +7,7 @@ G=${GIT_REAL:-$(type -a -P git | while IFS= read -r c; do sed -n 2p "$c" 2>/dev/
 W=$(mktemp -d)
 OK=$(date -d '+30 days' +%F); LONGE=$(date -d '+200 days' +%F); VELHA=$(date -d '-3 days' +%F)
 falhas=0; total=0
+ANTIGA='piso-ok(''2020-01-01)'   # em variavel, para nao contar como excecao vencida deste repositorio
 
 novo() { d=$W/$1; mkdir -p "$d"; cd "$d" || exit 9; $G init -q -b main; $G config user.name t; $G config user.email t@t; }
 base() { $G add -A; $G commit -qm base --allow-empty; $G switch -qc feat; }
@@ -111,7 +112,8 @@ novo refs; esc a.txt x; base; espera 2 'nao existe' "--tip inexistente" --tip fe
 $G switch -q --orphan gh; esc index.html '<h1>x</h1>\n'; $G add -A; $G commit -qm gh; $G switch -q feat
 espera 0 limpo "branch orfa" --tip gh
 # 16 vencidas
-novo vencidas; esc raiz.py "x = 1  # noqa  piso-ok(2020-01-01): velho\n"; mkdir -p src/sub; esc src/sub/a.txt x; base
+# piso-ok(2027-03-20): isca do teste de excecao vencida; nao suprime aviso nenhum
+novo vencidas; esc raiz.py "x = 1  # noqa  $ANTIGA: velho\n"; mkdir -p src/sub; esc src/sub/a.txt x; base
 (cd src/sub && espera 1 vencida "vencidas de subpasta" vencidas)
 (cd "$W" && mkdir -p fora && cd fora && espera 2 - "vencidas fora de repositorio" vencidas)
 # 17 numero da linha depois de 'No newline'

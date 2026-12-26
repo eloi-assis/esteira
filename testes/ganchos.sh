@@ -135,4 +135,29 @@ espera 0 '^DO DONO \(estranho\)' "em repositorio alheio, dono e a conta em uso" 
 espera 0 'nada aberto' "repositorio sem entradas" env PATH="$W/bin:$PATH" bash "$RAIZ/scripts/entradas.sh" Dona/vazio
 espera 1 - "falha da API nao vira lista vazia" env PATH="$W/bin:$PATH" bash "$RAIZ/scripts/entradas.sh" Dona/quebrado
 
+# estado.sh: ha quanto tempo o trabalho nao esta no remoto
+novo p7; echo '# Piso' > PISO.md; git switch -qc feat; git add -A; git commit -qm adota; git push -q origin feat
+ns() { bash "$RAIZ/shell/estado.sh" | sed -n 's/^nao_salvo=//p'; }
+quer() { total=$((total+1)); [ "$2" = "$3" ] || { falhas=$((falhas+1)); echo "FALHA: $1 (veio '$2', esperado '$3')"; }; }
+D=$(($(date +%s) + 1000)); objetos=$(git count-objects)
+quer "tudo enviado" "$(ns)" ""
+echo 'def g(): return 2' >> src/a.py; echo novo > novo.txt
+touch -d "@$((D+60))" src/a.py; touch -d "@$D" novo.txt
+quer "a mudanca mais antiga, arquivo novo incluido" "$(ns)" "$D"
+(python3 scripts/piso.py --com-novos >/dev/null 2>&1); objetos=$(git count-objects)   # o piso grava os dele
+ns >/dev/null
+quer "consultar nao mexe na pasta nem grava objetos" "$(git status --porcelain | wc -l | tr -d ' ') $(git count-objects)" "2 $objetos"
+git add -A; git commit -qm x
+quer "commit sem envio ainda nao esta salvo" "$(ns)" "$D"
+bash "$RAIZ/scripts/guardar.sh" >/dev/null
+quer "guardar.sh salva" "$(ns)" ""
+echo mais >> novo.txt; touch -d "@$((D+120))" novo.txt
+quer "conta de novo, so o que mudou depois da copia" "$(ns)" "$((D+120))"
+git remote set-url origin "$W/nao-existe.git"; bash "$RAIZ/scripts/guardar.sh" >/dev/null 2>&1
+quer "envio que falhou nao conta como salvo" "$(ns)" "$((D+120))"
+git remote set-url origin "$W/p7.git"; git add -A; git commit -qm y; git push -q origin feat; git switch -qc outro
+quer "ramo novo, de um ponto ja enviado" "$(ns)" ""
+git remote remove origin; echo z > z.txt
+quer "sem remoto nao ha o que cobrar" "$(ns)" ""
+
 echo "ganchos.sh: $((total-falhas))/$total ok"; cd /; rm -rf "$W"; [ $falhas = 0 ]
