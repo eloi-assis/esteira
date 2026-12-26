@@ -5,7 +5,7 @@ description: Processo do dono para produto, código e manutenção dos projetos 
 
 # Esteira
 
-Esta skill não ensina TDD, CI nem revisão; fixa o que o dono decidiu: onde parar, o que provar e o que nunca afrouxar. Leia só o arquivo de referência do caminho em que você está.
+Esta skill não ensina TDD, CI nem revisão; fixa o que o dono decidiu: onde parar, o que provar e o que nunca afrouxar. Leia só a referência do seu caminho.
 
 ## Escolha o caminho pelo tamanho
 
@@ -25,7 +25,7 @@ Na dúvida entre dois caminhos, pegue o menor. O mesmo vale para o tamanho da mu
 
 1. **Uma porta só.** Todo projeto tem um `./verificar` na raiz que roda formatação, lint, tipos e testes. Você e o CI chamam o mesmo comando: a sua máquina é a bancada, o CI confirma uma vez por entrega. Descubra os comandos reais do projeto.
 2. **O piso não baixa calado.** Pular ou apagar teste, suprimir aviso, baixar limiar, desligar etapa do CI e engolir erro são as cinco saídas fáceis quando algo falha. Resolva a causa. Antes de entregar rode `python3 scripts/piso.py --com-novos` (cópia no projeto, ou a desta skill). Se a exceção for legítima, marque `piso-ok(AAAA-MM-DD): motivo` e diga ao dono na resposta final.
-3. **Prova, não relato.** "Deve funcionar" não é resultado. Mostre o comando e a saída. Para comportamento novo ou bug: o teste falhando pelo motivo certo, depois passando. Verifique a coisa real (a tela, a resposta da API, a linha no banco), não um substituto. Inconclusivo não é aprovado.
+3. **Prova, não relato.** Mostre o comando e a saída. Para comportamento novo ou bug: o teste falhando pelo motivo certo, depois passando. Verifique a coisa real (a tela, a resposta da API, a linha no banco), não um substituto. Inconclusivo não é aprovado.
 4. **Quem escreveu não aprova** quando a mudança passa de ~300 linhas, ou mexe em dinheiro, autenticação, dados de usuário ou migração e não cabe numa tela (~50 linhas). Abra um subagente (ou sessão nova) de contexto limpo com só o diff e o combinado (nunca o seu raciocínio) e peça problemas, não elogios. Duas rodadas no máximo. Abaixo disso, releia o próprio diff e siga.
 5. **Pare só onde o erro é caro.** Peça o sim do dono para: aprovar escopo de funcionalidade nova, ação irreversível (deploy em produção, migração destrutiva, apagar dados, forçar push), e afrouxar o piso. "Tanto faz" e silêncio não são sim. Em todo o resto, decida, registre a suposição e continue.
 6. **Erro repetido vira checagem.** Se o dono corrigir a mesma coisa duas vezes, ou um bug escapar, a correção é um teste, um lint ou uma regra no `./verificar`.
@@ -35,7 +35,7 @@ Depois de três tentativas de correção falhando no mesmo ponto, pare de tentar
 
 ## O que fica gravado no projeto
 
-Só três coisas, criadas quando fizerem falta:
+Três coisas, quando fizerem falta:
 
 - `./verificar` e `PISO.md`: o que é exigido e o que faz cumprir (`references/piso.md`).
 - `docs/combinados/<tema>.md`: o combinado de cada funcionalidade (`references/produto.md`).

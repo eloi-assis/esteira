@@ -7,6 +7,7 @@ G=${GIT_REAL:-$(type -a -P git | while IFS= read -r c; do sed -n 2p "$c" 2>/dev/
 W=$(mktemp -d)
 OK=$(date -d '+30 days' +%F); LONGE=$(date -d '+200 days' +%F); VELHA=$(date -d '-3 days' +%F)
 falhas=0; total=0
+unset PISO_BASE GITHUB_BASE_REF   # no CI elas apontam para o repositorio da esteira, nao para os de teste
 ANTIGA='piso-ok(''2020-01-01)'   # em variavel, para nao contar como excecao vencida deste repositorio
 
 novo() { d=$W/$1; mkdir -p "$d"; cd "$d" || exit 9; $G init -q -b main; $G config user.name t; $G config user.email t@t; }

@@ -11,6 +11,8 @@ mkdir -p "$HOME/.claude/skills/esteira/scripts"; cp "$PISO" "$HOME/.claude/skill
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 OK=$(date -d '+30 days' +%F)
 falhas=0; total=0
+unset PISO_BASE GITHUB_BASE_REF   # no CI elas apontam para o repositorio da esteira, nao para os de teste
+$G commit -h >/dev/null 2>&1; RC_H=$?   # 129 ate certa versao do git, 0 nas novas
 CAM="$BIN:$PATH"
 
 # repo adotado com origin; principal main publicada; branch feat
@@ -70,8 +72,8 @@ $G reset -q --hard
 roda 0 - "commit -m com caminho depois de --" bash -c 'echo "def h(): return 3" >> src/a.py; git commit -qm x -- src/a.py'
 # ajuda e ensaio
 $G switch -q main
-roda 129 'usage: git commit' "commit -h na main" git commit -h
-roda 129 'usage: git push' "push -h na main" git push -h
+roda $RC_H 'usage: git commit' "commit -h na main" git commit -h
+roda $RC_H 'usage: git push' "push -h na main" git push -h
 limpo; $G commit -qam "na main por fora" --no-verify 2>/dev/null || $G commit -qam x
 roda 0 - "push --dry-run na main" git push --dry-run origin main
 roda 0 - "push -n na main" git push -n origin main

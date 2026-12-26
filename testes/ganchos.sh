@@ -6,6 +6,7 @@ PATH=$(IFS=:; for d in $PATH; do sed -n 2p "$d/git" 2>/dev/null | grep -aq '^# G
 W=$(mktemp -d); export HOME=$W/home GIT_CONFIG_NOSYSTEM=1; mkdir -p "$HOME"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 falhas=0; total=0
+unset PISO_BASE GITHUB_BASE_REF   # no CI elas apontam para o repositorio da esteira, nao para os de teste
 # piso-ok(2027-03-20): isca que a guarda tem de recusar; nao suprime aviso nenhum
 ISCA='import os  # noqa'
 espera() { # <codigo> <padrao ou -> <descricao> <comando...>

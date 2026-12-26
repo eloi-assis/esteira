@@ -4,7 +4,7 @@ set -uo pipefail
 cd "$(dirname "$0")" || exit 1
 
 sintaxe() { local f; for f in verificar scripts/*.sh shell/*.sh shell/bin/git testes/*.sh assets/ganchos/* assets/verificar; do bash -n "$f" || return 1; done; python3 -m py_compile scripts/*.py; }
-tamanho() { local n; n=$(wc -w < SKILL.md); echo "SKILL.md: $n palavras (teto 750)"; [ "$n" -le 750 ]; }
+tamanho() { local n; n=$(python3 -c "print(len(open('SKILL.md', encoding='utf-8').read().split()))"); echo "SKILL.md: $n palavras (teto 750)"; [ "$n" -le 750 ]; }
 valida() { local s; s=$(claude plugin validate . 2>&1) && ! grep -E 'error TS' <<<"$s" || { echo "$s"; return 1; }; }
 
 saida=$(mktemp -d); trap 'rm -rf "$saida"' EXIT
