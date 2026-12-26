@@ -18,13 +18,14 @@ const CAMINHO = /esteira[\s\S]*\/references\/(produto|construir|piso|manter|font
 
 const DIA = 24 * 60 * 60 * 1000
 const ESPERA = 10000
+const ALERTA_SALVAR = 30 * 60 * 1000
 
 // A faixa acima da caixa de mensagem: so aparece onde ha tela ligada a sessao (terminal, sessao local do
 // desktop, VS Code). Sessao na nuvem pode nao ter nenhuma; la, /esteira-estado da a mesma linha em texto.
 const faixa = atom({ plugin: 'esteira', key: 'faixa' } as const, null)
 
 type Verificacao = { ok: boolean; at: number }
-type Estado = { top: string; piso: string; datas: string[] }
+type Estado = { top: string; piso: string; datas: string[]; naoSalvo?: number }
 
 // Estado da sessao. Um recarregamento do mod recomeca daqui e recalcula no session.start;
 // so o resultado do ./verificar fica no $.store, entre sessoes.
@@ -43,6 +44,7 @@ function lerEstado(saida: string): Estado | undefined {
   let top = ''
   let piso = ''
   const datas: string[] = []
+  let naoSalvo: number | undefined
   for (const linha of saida.split('\n')) {
     const i = linha.indexOf('=')
     if (i < 0) continue
@@ -51,8 +53,9 @@ function lerEstado(saida: string): Estado | undefined {
     if (nome === 'top') top = valor
     else if (nome === 'piso') piso = valor
     else if (nome === 'datas' && valor) datas.push(valor)
+    else if (nome === 'nao_salvo' && /^\d+$/.test(valor)) naoSalvo = Number(valor) * 1000
   }
-  return top ? { top, piso, datas } : undefined
+  return top ? { top, piso, datas, naoSalvo } : undefined
 }
 
 function idade(ms: number): string {
@@ -106,6 +109,9 @@ async function montar($: EngineInterface, estado: Estado): Promise<Parte[]> {
   partes.push(partePiso(estado.piso))
   const excecoes = parteExcecoes(estado.datas, agora)
   if (excecoes) partes.push(excecoes)
+  // trabalho fora do remoto some com o conteiner; menos de um minuto ainda nao e noticia
+  const espera = estado.naoSalvo === undefined ? 0 : agora - estado.naoSalvo
+  if (espera >= 60000) partes.push({ texto: `não salvo ${idade(espera)}`, tom: espera >= ALERTA_SALVAR ? 'alerta' : 'neutro' })
   return partes
 }
 

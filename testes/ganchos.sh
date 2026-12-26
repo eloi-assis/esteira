@@ -6,6 +6,7 @@ PATH=$(IFS=:; for d in $PATH; do sed -n 2p "$d/git" 2>/dev/null | grep -aq '^# G
 W=$(mktemp -d); export HOME=$W/home GIT_CONFIG_NOSYSTEM=1; mkdir -p "$HOME"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 falhas=0; total=0
+unset PISO_BASE GITHUB_BASE_REF   # no CI elas apontam para o repositorio da esteira, nao para os de teste
 # piso-ok(2027-03-20): isca que a guarda tem de recusar; nao suprime aviso nenhum
 ISCA='import os  # noqa'
 espera() { # <codigo> <padrao ou -> <descricao> <comando...>
@@ -134,5 +135,30 @@ espera 0 '#3 comentarios de fora.*revisor \(1\)' "revisao alheia em PR do dono" 
 espera 0 '^DO DONO \(estranho\)' "em repositorio alheio, dono e a conta em uso" env EU=estranho PATH="$W/bin:$PATH" bash "$RAIZ/scripts/entradas.sh" Dona/r
 espera 0 'nada aberto' "repositorio sem entradas" env PATH="$W/bin:$PATH" bash "$RAIZ/scripts/entradas.sh" Dona/vazio
 espera 1 - "falha da API nao vira lista vazia" env PATH="$W/bin:$PATH" bash "$RAIZ/scripts/entradas.sh" Dona/quebrado
+
+# estado.sh: ha quanto tempo o trabalho nao esta no remoto
+novo p7; echo '# Piso' > PISO.md; git switch -qc feat; git add -A; git commit -qm adota; git push -q origin feat
+ns() { bash "$RAIZ/shell/estado.sh" | sed -n 's/^nao_salvo=//p'; }
+quer() { total=$((total+1)); [ "$2" = "$3" ] || { falhas=$((falhas+1)); echo "FALHA: $1 (veio '$2', esperado '$3')"; }; }
+D=$(($(date +%s) + 1000)); objetos=$(git count-objects)
+quer "tudo enviado" "$(ns)" ""
+echo 'def g(): return 2' >> src/a.py; echo novo > novo.txt
+touch -d "@$((D+60))" src/a.py; touch -d "@$D" novo.txt
+quer "a mudanca mais antiga, arquivo novo incluido" "$(ns)" "$D"
+(python3 scripts/piso.py --com-novos >/dev/null 2>&1); objetos=$(git count-objects)   # o piso grava os dele
+ns >/dev/null
+quer "consultar nao mexe na pasta nem grava objetos" "$(git status --porcelain | wc -l | tr -d ' ') $(git count-objects)" "2 $objetos"
+git add -A; git commit -qm x
+quer "commit sem envio ainda nao esta salvo" "$(ns)" "$D"
+bash "$RAIZ/scripts/guardar.sh" >/dev/null
+quer "guardar.sh salva" "$(ns)" ""
+echo mais >> novo.txt; touch -d "@$((D+120))" novo.txt
+quer "conta de novo, so o que mudou depois da copia" "$(ns)" "$((D+120))"
+git remote set-url origin "$W/nao-existe.git"; bash "$RAIZ/scripts/guardar.sh" >/dev/null 2>&1
+quer "envio que falhou nao conta como salvo" "$(ns)" "$((D+120))"
+git remote set-url origin "$W/p7.git"; git add -A; git commit -qm y; git push -q origin feat; git switch -qc outro
+quer "ramo novo, de um ponto ja enviado" "$(ns)" ""
+git remote remove origin; echo z > z.txt
+quer "sem remoto nao ha o que cobrar" "$(ns)" ""
 
 echo "ganchos.sh: $((total-falhas))/$total ok"; cd /; rm -rf "$W"; [ $falhas = 0 ]
